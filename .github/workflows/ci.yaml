@@ -122,11 +122,11 @@ jobs:
 
       - uses: taiki-e/install-action@v2.90.8
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.22.0
 
       - uses: taiki-e/install-action@v2.90.8
         with:
-          tool: cargo-audit@0.22.2
+          tool: cargo-audit@0.23.0
 
       - name: Audit dependencies
         run: cargo audit --deny warnings
@@ -528,7 +528,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install gh-actions-lock
-        run: gh extension install github/gh-actions-lock --pin v0.4.1
+        run: gh extension install github/gh-actions-lock --pin v0.5.1
       - name: Verify .github/workflows/actions.lock
         run: gh actions-lock --verify
 
