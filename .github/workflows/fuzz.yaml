@@ -93,7 +93,7 @@ jobs:
       - uses: taiki-e/install-action@v2.90.8
         if: matrix.target == 'parser'
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.22.0
 
       - name: Check generated dictionary
         run: |
