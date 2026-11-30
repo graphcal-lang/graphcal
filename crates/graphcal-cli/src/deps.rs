@@ -885,7 +885,12 @@ fn checkout_git_commit(
         checkout_options,
     )?;
     reject_incomplete_checkout(&outcome)?;
-    index.write(gix::index::write::Options::default())?;
+    // The default `SharedPermissions` is `Umask`, which keeps the pre-gix-0.91 behavior.
+    #[expect(
+        clippy::default_trait_access,
+        reason = "gix re-exports `SharedPermissions` only through the unstable `gix::fs`"
+    )]
+    index.write(gix::index::write::Options::default(), Default::default())?;
     Ok(())
 }
 
