@@ -85,7 +85,7 @@ jobs:
       - name: Install Hawk's Rust toolchain
         run: rustup toolchain install "$HAWK_RUSTC" --profile minimal --target wasm32-unknown-unknown --no-self-update
 
-      - uses: taiki-e/install-action@v2.90.3
+      - uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-hawk@0.1.18
 
@@ -120,11 +120,11 @@ jobs:
       - name: Install Rust toolchain
         run: rustup toolchain install --no-self-update
 
-      - uses: taiki-e/install-action@v2.90.3
+      - uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-deny@0.20.2
 
-      - uses: taiki-e/install-action@v2.90.3
+      - uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-audit@0.22.2
 
@@ -250,7 +250,7 @@ jobs:
         run: cargo build --locked --package graphcal
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
@@ -334,7 +334,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         if: runner.environment == 'github-hosted'
 
-      - uses: taiki-e/install-action@v2.90.3
+      - uses: taiki-e/install-action@v2.90.8
         with:
           tool: wasm-pack@0.15.0
 
@@ -394,7 +394,7 @@ jobs:
         if: runner.environment == 'github-hosted'
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2.90.3
+        uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-llvm-cov
 
@@ -431,7 +431,7 @@ jobs:
       - name: Install Rust toolchain
         run: rustup toolchain install --no-self-update
 
-      - uses: taiki-e/install-action@v2.90.3
+      - uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-hack
 
@@ -448,13 +448,13 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
         with:
           version: "0.13.x"
           enable-cache: false
 
       - name: Install Nushell
-        uses: hustcer/setup-nu@v3.29
+        uses: hustcer/setup-nu@v3.30
         with:
           version: "0.115.1"
 
@@ -475,7 +475,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: crate-ci/typos@v1.52.0
+      - uses: crate-ci/typos@v1.52.2
 
   report-engine-tools:
     # Release builds run on these runners; the other platforms are covered by
@@ -508,7 +508,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: j178/prek-action@v3.1.0
+      - uses: j178/prek-action@v3.1.1
         with:
           # Follow the prek version bundled with the action (updated by Renovate).
           prek-version: latest-known
