@@ -4,6 +4,44 @@ Release notes for Graphcal. Each release section becomes the body of its GitHub 
 Add a `## v<version>` section before running the release workflow.
 Earlier releases are listed on [GitHub Releases](https://github.com/graphcal-lang/graphcal/releases).
 
+## v0.0.1-alpha.47
+
+In this release, `graphcal format` keeps a `//` comment written directly under a declaration next to that declaration. The bundled time zone database moves to IANA tzdb 2026f.
+
+No existing Graphcal source programs need to be modified.
+
+### Formatter
+
+- `graphcal format` adds a blank line before a declaration's leading `//` comments only when the source has one there. Before, it always added one, so a note written directly under a declaration moved down to the next declaration. The same happened to the continuation lines of a trailing comment. A comment run that starts with a `///` doc comment still gets the blank line, because it documents the next declaration. (_#2426_)
+
+  ```graphcal
+  /// Dry mass of the bus
+  const node dry_mass: Mass = 800.0 kg;
+  // src: mass budget rev. C
+  // link: https://example.com/mass-budget
+
+  /// Number of engines
+  const node n_engines: Int = 2;
+  ```
+
+### Datetimes
+
+- The bundled time zone database is IANA tzdb 2026f (`jiff-tzdb` 0.1.10), up from 2026e. Datetime conversions with `->` and `datetime("…", "Area/City")` follow its rules, and the D007 help for an unknown time zone names 2026f. (_#2427_)
+
+### Dependency, Toolchain, and Workflow Maintenance
+
+- Updated Rust dependencies: `gix` to 0.91.0, `arrow-array`, `arrow-ipc`, and `arrow-schema` to 60.2.0, `clap` to 4.6.9, `jiff` to 0.2.46, `rand` to 0.10.4, `toml` to 1.2.2, and `walkdir` to 2.5.1. The `graphcal deps` checkout code follows the `gix` 0.91 index-writing API. (_#2427_, _#2428_)
+- Updated JavaScript tooling: `@codemirror/lint` to 6.9.8, `@playwright/test` to v1.65.1, pnpm to v12.23.0, vite-plus to 1.7.0 (vite core 1.6.0), wrangler to 4.166.0, and Node.js to 26.13.1 in CI. (_#2427_)
+- Updated `zensical` to v0.1.3. (_#2427_)
+- Updated CI tools: `cargo-audit` to 0.23.0 and `cargo-deny` to 0.22.0. (_#2428_)
+- Updated GitHub Actions and pre-commit hooks: `astral-sh/setup-uv` to v10.4.0, `crate-ci/typos` to v1.52.2, `hustcer/setup-nu` to v3.30, `j178/prek-action` to v3.1.1, `peter-evans/create-pull-request` to v8.1.3, `taiki-e/install-action` to v2.90.8, `github/gh-actions-lock` to v0.5.1, `zizmorcore/zizmor-action` to v0.9.1, `rumdl-pre-commit` to v0.3.5, and `zizmor-pre-commit` to v1.33.0. (_#2427_, _#2428_)
+
+### Internal
+
+- Bumped the workspace version to v0.0.1-alpha.47 and added these notes to `CHANGELOG.md`. (_#2429_)
+
+**Full Changelog**: <https://github.com/graphcal-lang/graphcal/compare/v0.0.1-alpha.46...v0.0.1-alpha.47>
+
 ## v0.0.1-alpha.46
 
 In this release, a `todo` hole blocks only the values that actually read it. A table with one unfinished entry keeps the values of its other entries.
