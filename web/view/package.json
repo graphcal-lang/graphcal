@@ -9,16 +9,16 @@
     "engine": "wasm-pack build ../../crates/graphcal-wasm --target web --out-dir ../../web/view/public/pkg --profile wasm-release --no-typescript --no-pack"
   },
   "dependencies": {
-    "@codemirror/commands": "6.11.1",
+    "@codemirror/commands": "6.11.2",
     "@codemirror/language": "6.13.1",
-    "@codemirror/merge": "6.12.3",
+    "@codemirror/merge": "6.13.0",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.43.15",
+    "@codemirror/view": "6.44.2",
     "@lezer/highlight": "1.2.5",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"
@@ -26,7 +26,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.23.0",
+      "version": "12.24.0",
       "onFail": "download"
     }
   }
