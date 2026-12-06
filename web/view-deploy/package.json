@@ -9,11 +9,11 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.23.0",
+      "version": "12.24.0",
       "onFail": "download"
     }
   },
   "devDependencies": {
-    "wrangler": "4.166.0"
+    "wrangler": "4.169.1"
   }
 }
