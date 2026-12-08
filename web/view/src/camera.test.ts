@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { centredOf, clampScale, overviewOf, zoomAround } from "./camera.ts";
+import { centredOf, clampScale, overviewOf, panInto, zoomAround } from "./camera.ts";
 
 describe("camera", () => {
   test("clamps the scale", () => {
@@ -49,5 +49,18 @@ describe("camera", () => {
       x: -200,
       y: 0,
     });
+  });
+
+  test("pans just far enough to bring a box into view", () => {
+    const view = { left: 0, top: 0, right: 800, bottom: 600 };
+    const inside = { left: 100, top: 100, right: 300, bottom: 200 };
+    expect(panInto(view, inside, 24)).toEqual({ dx: 0, dy: 0 });
+    const below = { left: 100, top: 700, right: 300, bottom: 900 };
+    expect(panInto(view, below, 24)).toEqual({ dx: 0, dy: -324 });
+    const left = { left: -50, top: 100, right: 150, bottom: 200 };
+    expect(panInto(view, left, 24)).toEqual({ dx: 74, dy: 0 });
+    // Larger than the view: its top left is shown.
+    const tall = { left: 100, top: 300, right: 300, bottom: 1300 };
+    expect(panInto(view, tall, 24)).toEqual({ dx: 0, dy: -276 });
   });
 });

@@ -2,22 +2,30 @@
 // cells, wires), the changes since the base ref, and the rows picked in a
 // ruler. The matching of related cells is pure; the rest puts classes on the
 // rendered sheet.
+import { cellKeys, type Arrangement } from "./arrange.ts";
 import { markChangedWires } from "./compareMarks.ts";
 import type { ModelDiff } from "./compare.ts";
 import type { ViewNode } from "./model.ts";
 import type { Sheet } from "./sheet.ts";
-import { trace, type Selection } from "./selection.ts";
+import { trace } from "./selection.ts";
 
-/** The selected cell's entry key per axis of the selected node. */
-export function selectedEntries(
-  selection: Selection,
+/**
+ * The entry key per axis of a cell of `node`: its row, its column and where
+ * the table's other axes are held. Empty for a head or a scalar.
+ */
+export function cellEntries(
   node: ViewNode | undefined,
+  arrangement: Arrangement | null,
+  row: string | null,
+  sub: string | null,
 ): Map<string, string> {
   const entries = new Map<string, string>();
-  if (!node) return entries;
-  const [first, second] = node.axes;
-  if (first !== undefined && selection.row !== null) entries.set(first, selection.row);
-  if (second !== undefined && selection.sub !== null) entries.set(second, selection.sub);
+  if (!node || arrangement === null || row === null) return entries;
+  cellKeys(arrangement, row, sub).forEach((key, i) => {
+    const axis = node.axes[i];
+    // A column axis without a picked column says nothing about it.
+    if (axis !== undefined && !(i === arrangement.col && sub === null)) entries.set(axis, key);
+  });
   return entries;
 }
 
@@ -55,9 +63,11 @@ export function applySelection(s: Sheet, diff: ModelDiff | null): void {
   if (!selection) return;
 
   const result = trace(selection, model, layout);
-  const entries = selectedEntries(
-    selection,
+  const entries = cellEntries(
     model.nodes.find((n) => n.id === selection.id),
+    layout.columns.get(selection.id)?.arrangement ?? null,
+    selection.row,
+    selection.sub,
   );
   const mark = (id: string, cls: string): void => {
     const column = layout.columns.get(id);
@@ -65,11 +75,16 @@ export function applySelection(s: Sheet, diff: ModelDiff | null): void {
     if (!col || !column) return;
     col.classList.add(cls);
     if (id === selection.id) return;
-    const [first, second] = column.node.axes;
     for (const cell of col.querySelectorAll<HTMLElement>(".cell")) {
-      const keyOf = (axis: string): string | undefined =>
-        axis === first ? cell.dataset.row : axis === second ? cell.dataset.sub : undefined;
-      if (relatesTo(entries, column.node.axes, keyOf)) cell.classList.add("rel-cell");
+      const own = cellEntries(
+        column.node,
+        column.arrangement,
+        cell.dataset.row ?? null,
+        cell.dataset.sub ?? null,
+      );
+      if (relatesTo(entries, column.node.axes, (axis) => own.get(axis))) {
+        cell.classList.add("rel-cell");
+      }
     }
   };
   mark(selection.id, "sel");

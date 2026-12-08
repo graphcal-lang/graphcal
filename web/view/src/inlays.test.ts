@@ -36,7 +36,7 @@ describe("inlaysOf", () => {
   });
 
   test("shows the selected cell's entry and value", () => {
-    const selection = { id: "t", row: "k0", sub: null, mode: "deps" as const };
+    const selection = { id: "t", keys: ["k0"] };
     expect(inlaysOf(model, axesOf(model), selection)[1]).toEqual({
       line: 2,
       text: "[Mode] · Safe = 5 W",

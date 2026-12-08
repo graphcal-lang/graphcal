@@ -100,6 +100,30 @@ export function previousValue(
   return sameValue(before, valueAt(value, labels)) ? undefined : before;
 }
 
+/**
+ * Per axis of a changed table (by position), the entry keys under which some
+ * cell changed its value: where a held axis hides a change, and at which entry.
+ * `axisKeys` are the entry keys of each axis of the node.
+ */
+export function changedEntries(
+  change: NodeChange | undefined,
+  value: Value | null,
+  axisKeys: readonly (readonly string[])[],
+): Set<string>[] {
+  const changed = axisKeys.map(() => new Set<string>());
+  const visit = (path: string[]): void => {
+    const keys = axisKeys[path.length];
+    if (keys === undefined) {
+      if (previousValue(change, value, path) === undefined) return;
+      path.forEach((key, i) => changed[i]?.add(key));
+      return;
+    }
+    for (const key of keys) visit([...path, key]);
+  };
+  if (axisKeys.length > 0) visit([]);
+  return changed;
+}
+
 /** What the formula bar says about a changed node's cell at `keys`. */
 export function changeNote(
   change: NodeChange,

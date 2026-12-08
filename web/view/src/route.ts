@@ -8,6 +8,9 @@
 // at `head` with what changed since `base` marked. Refs and path segments are
 // percent-encoded (a ref with a slash is `feat%2Fx`, since the path follows
 // it). The fragment never reaches a server.
+//
+// A `?…` after the path is not part of the address of the file: it says how
+// the sheet's tables are arranged (see arrangeQuery.ts).
 
 /** Which ref of the repository an address reads. */
 export type RouteRef =
@@ -111,9 +114,22 @@ function parseRefs(text: string | null): RouteRef | null {
   return base === null || head === null ? null : { kind: "compare", base, head };
 }
 
+/**
+ * A fragment split into the address of the file and the `?…` after it (empty
+ * when there is none). A `?` in a path is percent-encoded, so the first one
+ * written starts the query.
+ */
+export function splitQuery(hash: string): { address: string; query: string } {
+  const at = hash.indexOf("?");
+  return at === -1
+    ? { address: hash, query: "" }
+    : { address: hash.slice(0, at), query: hash.slice(at) };
+}
+
 /** The route in a fragment (`#owner/repo@ref/path`), or null when it is not one. */
 export function parseRoute(hash: string): Route | null {
-  const text = hash.startsWith("#") ? hash.slice(1) : hash;
+  const { address } = splitQuery(hash);
+  const text = address.startsWith("#") ? address.slice(1) : address;
   if (text.length === 0) return null;
   const [owner, rest] = splitOnce(text, "/");
   if (rest === null || !OWNER.test(owner)) return null;

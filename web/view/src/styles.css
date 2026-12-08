@@ -21,6 +21,7 @@
   --gap-h: 14px;
   --head-h: 42px;
   --sub-h: 18px;
+  --axes-h: 24px;
 }
 
 * {
@@ -449,6 +450,9 @@ body {
 .ruler-box.imported .ruler-note {
   line-height: 1.2;
 }
+.ruler-axes {
+  height: var(--axes-h);
+}
 .ruler-sub {
   height: var(--sub-h);
 }
@@ -541,6 +545,20 @@ body {
   text-align: left;
   font: inherit;
   cursor: pointer;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.menu-mark {
+  flex: none;
+  width: 10px;
+}
+.menu-rule {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
 }
 .menu button:hover:not(:disabled) {
   background: var(--sel-bg);
@@ -690,6 +708,50 @@ body {
   color: var(--type);
 }
 
+/* One chip per axis of a table: down the rows, across the columns, or held at an entry. */
+.col-axes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--axes-h);
+  padding: 0 8px;
+  background: var(--node-head);
+  white-space: nowrap;
+}
+.axis-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font: 10px var(--mono);
+  cursor: pointer;
+}
+.axis-chip:hover {
+  border-color: var(--sel);
+  background: var(--sel-bg);
+}
+.axis-chip-name {
+  color: var(--type);
+}
+.axis-chip-caret {
+  color: var(--muted);
+}
+/* Held at an entry while cells under its other entries changed since the base. */
+.axis-chip.diff-held::before,
+.menu-changed {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bool);
+}
 .col-sub {
   display: grid;
   height: var(--sub-h);
@@ -828,6 +890,9 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+.fold-axes {
+  height: var(--axes-h);
 }
 .fold-sub {
   height: var(--sub-h);

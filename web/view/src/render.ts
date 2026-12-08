@@ -1,3 +1,4 @@
+import { cellKeys, roleOf } from "./arrange.ts";
 import { el } from "./dom.ts";
 import type { Axis, Band, Column, Layout, Role, Zone } from "./layout.ts";
 import { axisName, entryName, ZONES, zoneOf } from "./layout.ts";
@@ -40,6 +41,45 @@ export const RULER_WIDTH = 136;
  */
 function hasSubRow(column: Column, band: Band): boolean {
   return band.axis !== null ? band.columns.some((c) => c.subs.length > 0) : column.subs.length > 0;
+}
+
+/** Whether the band's tables carry a line of axis chips: when any of them has two axes or more. */
+function hasChipRow(band: Band): boolean {
+  return band.columns.some((c) => c.node.axes.length > 1);
+}
+
+/**
+ * One chip per axis of a table, in declaration order: `Mode ↓` down the rows,
+ * `Case →` across the columns, `Life: Bol` held at an entry. A chip opens the
+ * menu that moves its axis between these roles. A table with one axis has
+ * nothing to move: its line is empty, so the band's rows stay aligned.
+ */
+function renderChips(column: Column, axes: ReadonlyMap<string, Axis>): HTMLElement {
+  const line = el("div", "col-axes");
+  const { node, arrangement } = column;
+  if (arrangement === null || node.axes.length < 2) return line;
+  node.axes.forEach((axis, position) => {
+    const role = roleOf(arrangement, position);
+    const chip = el("button", `axis-chip axis-${role.kind}`);
+    chip.type = "button";
+    chip.dataset.node = node.id;
+    chip.dataset.position = String(position);
+    const name = axisName(axes, axis);
+    if (role.kind === "held") {
+      chip.append(
+        el("span", "axis-chip-name", `${name}:`),
+        el("span", "axis-chip-entry", entryName(axes, axis, role.key)),
+      );
+    } else {
+      chip.append(
+        el("span", "axis-chip-name", name),
+        el("span", "axis-chip-role", role.kind === "row" ? "↓" : "→"),
+      );
+    }
+    chip.append(el("span", "axis-chip-caret", "▾"));
+    line.append(chip);
+  });
+  return line;
 }
 
 /**
@@ -111,8 +151,8 @@ function valueSpans(column: Column): HTMLElement[] {
   return [el("span", "magnitude", displayOf(value))];
 }
 
-function cellText(column: Column, labels: string[]): string {
-  const value = valueAt(column.node.value, labels);
+function cellText(column: Column, keys: readonly string[]): string {
+  const value = valueAt(column.node.value, keys);
   if (value && value.kind === "quantity") return shortMagnitude(value.magnitude);
   return displayOf(value);
 }
@@ -144,11 +184,15 @@ function renderTable(
   const root = el("div", `col role-${column.role} table`);
   root.dataset.node = column.node.id;
   root.append(renderHead(column));
-  const inBand = band.axis !== null;
+  if (hasChipRow(band)) root.append(renderChips(column, axes));
+  const { arrangement } = column;
   if (hasSubRow(column, band)) {
     const sub = el("div", "col-sub");
     sub.style.gridTemplateColumns = `repeat(${Math.max(1, column.subs.length)}, minmax(0, 1fr))`;
-    const subAxis = column.node.axes[1] ?? "";
+    const subAxis =
+      arrangement === null || arrangement.col === null
+        ? ""
+        : (column.node.axes[arrangement.col] ?? "");
     for (const key of column.subs) {
       sub.append(el("span", "sub-label", entryName(axes, subAxis, key)));
     }
@@ -156,8 +200,8 @@ function renderTable(
   }
   const body = el("div", "col-body");
   const subCount = Math.max(1, column.subs.length);
-  body.style.gridTemplateColumns = `${inBand ? "" : "auto "}repeat(${subCount}, minmax(0, 1fr))`;
-  const rowAxis = column.node.axes[0] ?? "";
+  body.style.gridTemplateColumns = `repeat(${subCount}, minmax(0, 1fr))`;
+  const rowAxis = band.axis ?? "";
   const status = statusOf(column.node);
   for (const run of rowRuns(column.rows, hidden.get(rowAxis))) {
     if (run.kind === "gap") {
@@ -168,16 +212,12 @@ function renderTable(
     }
     const row = run.label;
     const stripe = run.visible % 2 === 1 ? " stripe" : "";
-    if (!inBand) body.append(el("span", `row-key${stripe}`, entryName(axes, rowAxis, row)));
-    const keys = column.subs.length > 0 ? column.subs : [null];
-    for (const sub of keys) {
-      const cell = el(
-        "div",
-        `cell${stripe}`,
-        cellText(column, [row, ...(sub === null ? [] : [sub])]),
-      );
+    const subs = column.subs.length > 0 ? column.subs : [null];
+    for (const sub of subs) {
+      const keys = arrangement === null ? [] : cellKeys(arrangement, row, sub);
+      const cell = el("div", `cell${stripe}`, cellText(column, keys));
       cell.dataset.node = column.node.id;
-      const missing = valueAt(column.node.value, [row, ...(sub === null ? [] : [sub])]);
+      const missing = valueAt(column.node.value, keys);
       if (missing?.kind === "unavailable") cell.classList.add("cell-unavailable");
       if (status !== null) setTip(cell, status.note);
       else if (missing?.kind === "unavailable") {
@@ -230,8 +270,9 @@ function renderFolded(column: Column, band: Band, hidden: Hidden): HTMLElement {
   const strip = el("div", "fold-strip");
   strip.append(el("span", "fold-name", column.node.name));
   const ticks = el("div", "fold-ticks");
+  if (hasChipRow(band)) ticks.append(el("span", "fold-axes"));
   if (hasSubRow(column, band)) ticks.append(el("span", "fold-sub"));
-  for (const run of rowRuns(column.rows, hidden.get(column.node.axes[0] ?? ""))) {
+  for (const run of rowRuns(column.rows, hidden.get(band.axis ?? ""))) {
     if (run.kind === "gap") {
       ticks.append(el("span", "fold-gap"));
       continue;
@@ -285,6 +326,7 @@ function renderRuler(band: Band, hidden: Hidden, axes: ReadonlyMap<string, Axis>
   }
   box.append(el("div", "ruler-axis", axisName(axes, band.axis)), note);
   inner.append(box);
+  if (hasChipRow(band)) inner.append(el("div", "ruler-axes"));
   if (band.columns.some((c) => c.subs.length > 0)) inner.append(el("div", "ruler-sub"));
   for (const run of rowRuns(band.labels, hidden.get(band.axis))) {
     if (run.kind === "gap") {

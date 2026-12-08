@@ -2,8 +2,10 @@
 // and the events that change them. The pieces live in their own modules
 // (camera, sheet, highlight, formula bar, editing, menu, shell); this file
 // wires them together.
-import { Camera, centredOf, isMode, overviewOf } from "./camera.ts";
-import { changeNote, diffModels, summarize, type ModelDiff } from "./compare.ts";
+import { asCol, asRow, hold, roleOf, type Arrangement } from "./arrange.ts";
+import { formatArranged, parseArranged } from "./arrangeQuery.ts";
+import { Camera, centredOf, isMode, overviewOf, panInto } from "./camera.ts";
+import { changedEntries, changeNote, diffModels, summarize, type ModelDiff } from "./compare.ts";
 import { markChanges } from "./compareMarks.ts";
 import { crossLinks, drawCrossWires, extraLanes, type CrossSheet } from "./cross.ts";
 import { button, need, span } from "./dom.ts";
@@ -22,17 +24,20 @@ import { bindInput } from "./inlineInput.ts";
 import { inlaysOf } from "./inlays.ts";
 import { Menu } from "./menu.ts";
 import { guessedFileName, instanceOf, isExternal, type ViewModel, type ViewNode } from "./model.ts";
+import { axesOf, entryName } from "./layout.ts";
 import { gapKeys, placeHalo, renderView, RULER_WIDTH } from "./render.ts";
-import { parseRoute } from "./route.ts";
+import { parseRoute, splitQuery } from "./route.ts";
 import { hiddenOf, pick } from "./rows.ts";
 import type { Selection } from "./selection.ts";
 import {
   activeSheet,
   adoptModel,
+  arrange,
   createSheet,
   entryNames,
   fileNameOf,
   fit,
+  keysOfCell,
   mainSheet,
   placePanes,
   renderOptions,
@@ -210,7 +215,7 @@ function render(): void {
     s.plan = planRoutes(s.model, s.layout);
     renderView(s.viewEl, s.layout, renderOptions(s));
     const diff = diffOf(s);
-    if (diff) markChanges(s.viewEl, s.model, diff);
+    if (diff) markChanges(s.viewEl, s.model, s.layout, diff);
   }
   camera.apply();
   redraw();
@@ -308,7 +313,11 @@ function open(trail: string[]): void {
   pendingOpen = null;
   // Panes asked for on the last sheet are not this one's.
   pendingPins.length = 0;
-  ws = { sheets: [createSheet(target, model)], trail, mode: ws?.mode ?? "fit" };
+  ws = {
+    sheets: [createSheet(target, model, arrangedInAddress(module, model))],
+    trail,
+    mode: ws?.mode ?? "fit",
+  };
   placePanes(panesEl, ws);
   renderTrail(ws);
   markEdited();
@@ -317,6 +326,30 @@ function open(trail: string[]): void {
   syncEditor();
   renderExplorer();
   host.shown?.(module);
+}
+
+/**
+ * The arrangements the address carries for `module`'s tables: none unless the
+ * address names that module's file (a sheet opened from the explorer starts
+ * as the source declares it).
+ */
+function arrangedInAddress(module: string, model: ViewModel): Map<string, Arrangement> {
+  if (!webShell) return new Map();
+  const { query } = splitQuery(location.hash);
+  const path = parseRoute(location.hash)?.path ?? null;
+  if (query === "" || path === null || host.pathOf?.(module) !== path) return new Map();
+  return parseArranged(query, model, axesOf(model));
+}
+
+/** Write the main sheet's arrangements into the address, so a link opens the sheet as it is shown. */
+function writeArranged(w: Workspace): void {
+  if (!webShell) return;
+  const main = mainSheet(w);
+  const { address } = splitQuery(location.hash);
+  const path = parseRoute(address)?.path ?? null;
+  if (path === null || host.pathOf?.(main.model.module.id) !== path) return;
+  const query = formatArranged(main.model, main.layout.axes, main.arranged);
+  history.replaceState(null, "", address + query);
 }
 
 /** `power_max.gcl · sheet`, with what changed since the base when comparing. */
@@ -405,6 +438,63 @@ function revealGap(s: Sheet, gap: HTMLElement): void {
   render();
 }
 
+/**
+ * Lay a table's axes out anew and keep the table in sight: with another axis
+ * down its rows it moves to that axis's band.
+ */
+function rearrange(s: Sheet, id: string, arrangement: Arrangement): void {
+  if (!ws) return;
+  arrange(s, id, arrangement);
+  render();
+  syncEditorSelection();
+  if (s === mainSheet(ws)) writeArranged(ws);
+  const col = s.viewEl.querySelector<HTMLElement>(`.col[data-node="${CSS.escape(id)}"]`);
+  if (!col) return;
+  const { dx, dy } = panInto(canvasEl.getBoundingClientRect(), col.getBoundingClientRect(), 24);
+  camera.panBy(dx, dy);
+}
+
+/**
+ * The menu of an axis chip: put the axis down the rows or across the columns,
+ * or hold it at one of its entries. Comparing, an entry under which a cell
+ * changed carries the diff's dot.
+ */
+function axisMenu(s: Sheet, chip: HTMLElement): void {
+  const id = chip.dataset.node ?? "";
+  const position = Number(chip.dataset.position);
+  const column = s.layout.columns.get(id);
+  const arrangement = column?.arrangement ?? null;
+  const axis = column?.node.axes[position];
+  if (!column || arrangement === null || axis === undefined) return;
+  const role = roleOf(arrangement, position);
+  const keys = s.layout.axes.get(axis)?.keys ?? [];
+  const changed = changedEntries(
+    diffOf(s)?.nodes.get(id),
+    column.node.value,
+    column.node.axes.map((a) => s.layout.axes.get(a)?.keys ?? []),
+  )[position];
+  const rect = chip.getBoundingClientRect();
+  menu.open(rect.left, rect.bottom + 2, [
+    {
+      label: "↓ rows",
+      checked: role.kind === "row",
+      run: () => rearrange(s, id, asRow(arrangement, position)),
+    },
+    {
+      label: "→ columns",
+      checked: role.kind === "col",
+      run: () => rearrange(s, id, asCol(arrangement, position)),
+    },
+    { separator: true },
+    ...keys.map((key) => ({
+      label: entryName(s.layout.axes, axis, key),
+      checked: role.kind === "held" && role.key === key,
+      changed: changed?.has(key) ?? false,
+      run: () => rearrange(s, id, hold(arrangement, position, key)),
+    })),
+  ]);
+}
+
 /** One selection at a time across sheets. */
 function select(s: Sheet, selection: Selection | null): void {
   if (!ws) return;
@@ -442,6 +532,11 @@ panesEl.addEventListener("click", (event) => {
   const gap = target.closest<HTMLElement>(".row-gap[data-axis]");
   if (gap) {
     revealGap(s, gap);
+    return;
+  }
+  const chip = target.closest<HTMLElement>(".axis-chip");
+  if (chip) {
+    axisMenu(s, chip);
     return;
   }
   if (s.picked) {
@@ -558,7 +653,7 @@ function startCellEdit(s: Sheet, cell: HTMLElement): void {
   select(s, { id: node.id, row, sub, mode: "deps" });
   // A value read from another file is edited in that file, not here.
   // A cell the compiler reports no range for is read-only; the bar shows its expression.
-  const keys = [row, sub].filter((x): x is string => x !== null);
+  const keys = keysOfCell(s, node.id, row, sub);
   const literal = !isExternal(node) && (node.kind === "param" || node.kind === "const");
   if (!literal || cellRange(node, keys) === null || editAt(s, node) === null) {
     startFormulaEdit();
@@ -832,8 +927,10 @@ function syncEditor(): void {
 function syncEditorSelection(): void {
   if (!editor || !ws) return;
   const s = mainSheet(ws);
-  editor.setInlays(inlaysOf(s.model, s.layout.axes, s.selection));
   const hit = selected(s);
+  editor.setInlays(
+    inlaysOf(s.model, s.layout.axes, hit === null ? null : { id: hit.node.id, keys: hit.keys }),
+  );
   const at = hit?.node.source ?? null;
   editor.markLine(at !== null && at.file === s.model.module.file ? at.line : null);
 }

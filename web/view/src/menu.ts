@@ -1,12 +1,19 @@
 // A context menu: a list of actions at the pointer, closed by a choice, a
 // click elsewhere or Escape.
-import { button } from "./dom.ts";
+import { button, el } from "./dom.ts";
 
-export interface MenuItem {
+export interface MenuAction {
   label: string;
   disabled?: boolean;
+  /** The choice in effect among its neighbours: it carries a check mark. */
+  checked?: boolean;
+  /** Something changed since the base under this choice: it carries the diff's dot. */
+  changed?: boolean;
   run: () => void;
 }
+
+/** An action, or a rule between two groups of actions. */
+export type MenuItem = MenuAction | { separator: true };
 
 export class Menu {
   private readonly el: HTMLElement;
@@ -27,8 +34,17 @@ export class Menu {
 
   open(x: number, y: number, items: readonly MenuItem[]): void {
     this.el.replaceChildren();
+    // A menu with a checked choice keeps a column for the mark, so its labels line up.
+    const marks = items.some((item) => !("separator" in item) && item.checked !== undefined);
     for (const item of items) {
-      const entry = button("", item.label, "");
+      if ("separator" in item) {
+        this.el.append(el("div", "menu-rule"));
+        continue;
+      }
+      const entry = button("", "", "");
+      if (marks) entry.append(el("span", "menu-mark", item.checked === true ? "✓" : ""));
+      entry.append(el("span", "menu-label", item.label));
+      if (item.changed === true) entry.append(el("span", "menu-changed"));
       entry.disabled = item.disabled ?? false;
       entry.addEventListener("click", () => {
         this.close();

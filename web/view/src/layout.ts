@@ -1,9 +1,9 @@
+import { arrangementOf, type Arrangement } from "./arrange.ts";
 import { isExternal, type ViewModel, type ViewNode } from "./model.ts";
 
 // Layout grammar: x = role (const → param → node, with outputs as the right
-// sub-zone of node), y = shape. An axis gets a band of its own only when two or
-// more nodes share it as their first axis; otherwise the node stays in the
-// no-axis band as a labelled box.
+// sub-zone of node), y = shape. A table sits in the band of the axis it has
+// down its rows (see arrange.ts); the no-axis band holds the scalars.
 
 export type Role = "const" | "param" | "node" | "output";
 export const ROLES: readonly Role[] = ["const", "param", "node", "output"];
@@ -24,9 +24,11 @@ export interface Column {
   position: number;
   /** Row within the stack; 0 for the top box and for every axis-band column. */
   tierRow: number;
-  /** Entry keys of the rows this column renders (the band's, or its own first axis's). */
+  /** How the node's axes are laid out; null for a scalar. */
+  arrangement: Arrangement | null;
+  /** Entry keys of the rows this column renders: the band's. */
   rows: string[];
-  /** Entry keys of the sub-columns (second axis), if any. */
+  /** Entry keys of the sub-columns (the axis across the columns), if any. */
   subs: string[];
   /** May be folded by fit mode on its own: an intermediate node (never an output). */
   foldable: boolean;
@@ -132,7 +134,10 @@ function computeDepths(model: ViewModel): Map<string, number> {
   return depths;
 }
 
-export function computeLayout(model: ViewModel): Layout {
+/** The reader's arrangement of each table they rearranged, by node id. */
+export type Arranged = ReadonlyMap<string, Arrangement>;
+
+export function computeLayout(model: ViewModel, arranged: Arranged = new Map()): Layout {
   const users = new Map<string, string[]>();
   for (const node of model.nodes) {
     for (const dep of node.deps) {
@@ -146,9 +151,18 @@ export function computeLayout(model: ViewModel): Layout {
   const labelsOf = (axis: string): string[] => axes.get(axis)?.keys ?? [];
   const order = new Map(model.nodes.map((n, i) => [n.id, i]));
 
-  // Every node with an axis goes into the band of its first axis; the
-  // no-axis band holds scalars only.
-  const bandAxisOf = (node: ViewNode): string | null => node.axes[0] ?? null;
+  const arrangements = new Map(
+    model.nodes.map((node) => [
+      node.id,
+      arrangementOf(node.axes.map(labelsOf), arranged.get(node.id)),
+    ]),
+  );
+  // Every table goes into the band of the axis down its rows; the no-axis
+  // band holds scalars only.
+  const bandAxisOf = (node: ViewNode): string | null => {
+    const arrangement = arrangements.get(node.id) ?? null;
+    return arrangement === null ? null : (node.axes[arrangement.row] ?? null);
+  };
 
   const grouped = new Map<string | null, ViewNode[]>();
   for (const node of model.nodes) {
@@ -183,8 +197,9 @@ export function computeLayout(model: ViewModel): Layout {
       return (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0);
     });
     nodes.forEach((node, position) => {
-      const ownAxis = axis === null ? node.axes[0] : undefined;
-      const subAxis = axis === null ? node.axes[1] : node.axes[1];
+      const arrangement = arrangements.get(node.id) ?? null;
+      const subAxis =
+        arrangement === null || arrangement.col === null ? undefined : node.axes[arrangement.col];
       const consumers = users.get(node.id) ?? [];
       const column: Column = {
         node,
@@ -193,8 +208,9 @@ export function computeLayout(model: ViewModel): Layout {
         bandIndex,
         position,
         tierRow: 0,
-        rows: axis !== null ? band.labels : ownAxis ? labelsOf(ownAxis) : [],
-        subs: subAxis ? labelsOf(subAxis) : [],
+        arrangement,
+        rows: band.labels,
+        subs: subAxis === undefined ? [] : labelsOf(subAxis),
         foldable: node.kind === "node" && !isExternal(node) && roleOfNode(node) === "node",
         // Consumers first, then how far the value travels (depth from params).
         activity: consumers.length * 10 + (depths.get(node.id) ?? 0),

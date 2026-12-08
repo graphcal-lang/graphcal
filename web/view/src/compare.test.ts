@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { changeNote, diffModels, previousValue, summarize } from "./compare.ts";
+import { changedEntries, changeNote, diffModels, previousValue, summarize } from "./compare.ts";
 import type { Value, ViewModel, ViewNode } from "./model.ts";
 
 function node(
@@ -128,6 +128,44 @@ describe("diffModels", () => {
     expect(previousValue(change, after.value, ["x"])).toBeUndefined();
     expect(previousValue(change, after.value, ["y"])).toEqual(q("2"));
     expect(previousValue({ kind: "added" }, after.value, ["y"])).toBeUndefined();
+  });
+
+  test("changedEntries names, per axis, the entries under which a cell changed", () => {
+    const table = (cells: Record<string, Record<string, string>>): Value => ({
+      kind: "indexed",
+      display: "[M, L]",
+      index: "M",
+      entries: Object.entries(cells).map(([key, row]) => ({
+        key,
+        value: {
+          kind: "indexed",
+          display: "[L]",
+          index: "L",
+          entries: Object.entries(row).map(([k, d]) => ({ key: k, value: q(d) })),
+        },
+      })),
+    });
+    const axes = { axes: ["M", "L"] };
+    const before = node(
+      "t",
+      "table",
+      table({ a: { bol: "1", eol: "2" }, b: { bol: "3", eol: "4" } }),
+      axes,
+    );
+    const after = node(
+      "t",
+      "table",
+      table({ a: { bol: "1", eol: "2" }, b: { bol: "3", eol: "9" } }),
+      axes,
+    );
+    const change = diffModels(model([before]), model([after])).nodes.get("t");
+    const keys = [
+      ["a", "b"],
+      ["bol", "eol"],
+    ];
+    expect(changedEntries(change, after.value, keys)).toEqual([new Set(["b"]), new Set(["eol"])]);
+    expect(changedEntries(undefined, after.value, keys)).toEqual([new Set(), new Set()]);
+    expect(changedEntries(change, after.value, [])).toEqual([]);
   });
 });
 
