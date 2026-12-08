@@ -6,14 +6,7 @@
 // declaring line picks that node in the sheet.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
-import { unifiedMergeView } from "@codemirror/merge";
-import {
-  Compartment,
-  EditorState,
-  StateEffect,
-  StateField,
-  type Transaction,
-} from "@codemirror/state";
+import { EditorState, StateEffect, StateField, type Transaction } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -29,6 +22,7 @@ import { graphcalHighlighting, graphcalLanguage } from "./graphcalLanguage.ts";
 import type { Inlay } from "./inlays.ts";
 import { adoptionOf, typedEdit } from "./rebase.ts";
 import type { Revised, SourceEdit } from "./revisions.ts";
+import type { SourceMarks } from "./sourceMarks.ts";
 
 class InlayWidget extends WidgetType {
   private readonly text: string;
@@ -102,6 +96,41 @@ const markField = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
+const setChanges = StateEffect.define<SourceMarks | null>();
+const changedLine = Decoration.line({ class: "cm-diff-line" });
+const changedText = Decoration.mark({ class: "cm-diff-text" });
+
+function changeDecorations(state: EditorState, marks: SourceMarks | null): DecorationSet {
+  if (marks === null) return Decoration.none;
+  const { doc } = state;
+  const decorations = [];
+  for (const line of marks.lines) {
+    if (line < doc.lines) decorations.push(changedLine.range(doc.line(line + 1).from));
+  }
+  for (const { start, end } of marks.ranges) {
+    if (end.line >= doc.lines) continue;
+    const first = doc.line(start.line + 1);
+    const last = doc.line(end.line + 1);
+    const from = Math.min(first.from + start.character, first.to);
+    const to = Math.min(last.from + end.character, last.to);
+    if (from < to) decorations.push(changedText.range(from, to));
+  }
+  return Decoration.set(decorations, true);
+}
+
+/** What changed since the base of a comparison; the marks move with edits until the next ones come. */
+const changesField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, tr) {
+    let next = decorations.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (effect.is(setChanges)) next = changeDecorations(tr.state, effect.value);
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 export interface EditorHooks {
   /**
    * The reader typed `edit`, on the host's text the document is based on;
@@ -129,9 +158,6 @@ export class SourceEditor {
    * to be sent or the host refused it, and is then never replaced.
    */
   private synced: Revised | null = null;
-  /** The base text of a comparison, shown as a unified diff under the editor's own text. */
-  private readonly merge = new Compartment();
-  private original: string | null = null;
   private readonly hooks: EditorHooks;
 
   constructor(parent: HTMLElement, hooks: EditorHooks) {
@@ -153,7 +179,7 @@ export class SourceEditor {
         graphcalHighlighting,
         inlayField,
         markField,
-        this.merge.of([]),
+        changesField,
         EditorState.lineSeparator.of("\n"),
         EditorView.contentAttributes.of({ "aria-label": "Graphcal source", spellcheck: "false" }),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
@@ -221,7 +247,6 @@ export class SourceEditor {
         this.silent = false;
       }
       this.caretLine = 1;
-      this.original = null;
       return;
     }
     if (this.synced?.revision === source.revision) return;
@@ -241,23 +266,9 @@ export class SourceEditor {
     }
   }
 
-  /** Compare the text with `original` (deleted lines in red, added in green); null ends the comparison. */
-  setOriginal(original: string | null): void {
-    if (original === this.original) return;
-    this.original = original;
-    this.view.dispatch({
-      effects: this.merge.reconfigure(
-        original === null
-          ? []
-          : unifiedMergeView({
-              original,
-              mergeControls: false,
-              highlightChanges: true,
-              gutter: true,
-              syntaxHighlightDeletions: true,
-            }),
-      ),
-    });
+  /** Mark what changed since the base of a comparison; null ends the comparison. */
+  setChanges(marks: SourceMarks | null): void {
+    this.view.dispatch({ effects: setChanges.of(marks) });
   }
 
   setInlays(inlays: readonly Inlay[]): void {

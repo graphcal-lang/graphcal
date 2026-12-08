@@ -1528,25 +1528,10 @@ body {
   font-size: 8px;
 }
 
-/* The unified merge view: the base's lines in red, the head's in green. */
-.cm-editor .cm-changedLine {
+/* The code pane in a comparison: the lines that changed since the base, and in a table the cells. */
+.cm-editor .cm-diff-line {
   background: rgba(124, 198, 124, 0.12);
 }
-.cm-editor .cm-deletedChunk {
-  background: rgba(244, 135, 113, 0.12);
-}
-.cm-editor .cm-changedText {
+.cm-editor .cm-diff-text {
   background: rgba(124, 198, 124, 0.3);
-}
-.cm-editor .cm-deletedText {
-  background: rgba(244, 135, 113, 0.3);
-}
-.cm-editor .cm-changedLineGutter {
-  background: var(--bool);
-}
-.cm-editor .cm-deletedLineGutter {
-  background: #f48771;
-}
-.cm-editor .cm-deletedChunk .cm-chunkButtons {
-  display: none;
 }
