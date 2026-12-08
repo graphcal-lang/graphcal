@@ -3,7 +3,7 @@
 // (camera, sheet, highlight, formula bar, editing, menu, shell); this file
 // wires them together.
 import { Camera, centredOf, isMode, overviewOf } from "./camera.ts";
-import { changeNote, diffModels, summarize, type ModelDiff } from "./compare.ts";
+import { changeNote, differs, diffModels, summarize, type ModelDiff } from "./compare.ts";
 import { markChanges } from "./compareMarks.ts";
 import { crossLinks, drawCrossWires, extraLanes, type CrossSheet } from "./cross.ts";
 import { button, need, span } from "./dom.ts";
@@ -16,7 +16,7 @@ import { connectExtension } from "./extension.ts";
 import { mountGitHubBar } from "./githubBar.ts";
 import { GitHubHost } from "./githubHost.ts";
 import { applyPicked, applySelection } from "./highlight.ts";
-import type { Host, NoteKind } from "./host.ts";
+import type { Compare, Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
 import { inlaysOf } from "./inlays.ts";
@@ -899,6 +899,29 @@ const explorer = webShell
     })
   : null;
 
+/** Whether a model's values differ from the base's, per comparison: a model is compared once. */
+const reachedMemo = new WeakMap<Compare, WeakMap<ViewModel, boolean>>();
+
+/** The listed files whose values differ from the base though their text does not. */
+function reachedFiles(compare: Compare): Set<string> {
+  let memo = reachedMemo.get(compare);
+  if (!memo) reachedMemo.set(compare, (memo = new WeakMap()));
+  const reached = new Set<string>();
+  for (const module of host.modules) {
+    const model = host.model(moduleTarget(module));
+    if (!model) continue;
+    let differing = memo.get(model);
+    if (differing === undefined) {
+      const base = compare.model(model);
+      differing = base.kind === "present" && differs(diffModels(base.value, model));
+      memo.set(model, differing);
+    }
+    const path = host.pathOf?.(module) ?? model.module.file;
+    if (differing && !compare.changedFiles.has(path)) reached.add(path);
+  }
+  return reached;
+}
+
 function renderExplorer(): void {
   if (!explorer) return;
   const files =
@@ -908,7 +931,8 @@ function renderExplorer(): void {
       .filter((f): f is string => f !== undefined);
   const main = ws ? mainSheet(ws).model : null;
   const shown = main ? (host.pathOf?.(main.module.id) ?? main.module.file) : null;
-  explorer.render(files, shown, host.compare?.changedFiles);
+  const compare = host.compare ?? null;
+  explorer.render(files, shown, compare?.changedFiles, compare ? reachedFiles(compare) : undefined);
 }
 
 if (webShell) {
