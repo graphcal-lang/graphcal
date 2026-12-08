@@ -74,9 +74,8 @@ export function crossLinks(sheets: CrossSheet[]): CrossLink[] {
     for (const node of to.model.nodes) {
       if (!isExternal(node)) continue;
       const found = producerOf(sheets, to, node);
-      // A value a param receives is drawn as that param's box.
-      const shown = to.layout.standIns.get(node.id) ?? node.id;
-      const column = to.layout.columns.get(shown);
+      // A value a param receives is drawn behind that param, in its place.
+      const column = to.layout.columns.get(to.layout.standIns.get(node.id) ?? node.id);
       if (!found || !column || !found.from.layout.columns.has(found.producer.id)) continue;
       const { from, producer } = found;
       const onTop = to.layout.bands[column.bandIndex]?.axis !== null;
@@ -84,11 +83,11 @@ export function crossLinks(sheets: CrossSheet[]): CrossLink[] {
         from,
         fromSelector: `.col[data-node="${producer.id}"]`,
         to,
-        toSelector: `.col[data-node="${shown}"]`,
+        toSelector: `.col[data-node="${node.id}"]`,
         toSide: onTop ? "top" : "bottom",
         channel: onTop ? column.bandIndex : tiers,
         fromId: producer.id,
-        toId: shown,
+        toId: node.id,
       });
     }
   }

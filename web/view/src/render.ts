@@ -23,21 +23,13 @@ const MARK: Record<NodeKind, string> = {
 /** A value taken from another file: a diamond with a dot inside. */
 export const EXTERNAL_MARK = "⟐";
 
-/**
- * The node whose file a column's value comes from, when that is not this
- * file: the external node itself, or the imported value a param receives.
- */
-function externalOf(column: Column): ViewNode | null {
-  return isExternal(column.node) ? column.node : column.received;
-}
-
-function markOf(column: Column): string {
-  return externalOf(column) !== null ? EXTERNAL_MARK : MARK[column.node.kind];
+function markOf(node: ViewNode): string {
+  return isExternal(node) ? EXTERNAL_MARK : MARK[node.kind];
 }
 
 /** The head class: `kind-external` for a value read from another file, else the declaration kind. */
-function kindClass(column: Column): string {
-  return `kind-${externalOf(column) !== null ? "external" : column.node.kind}`;
+function kindClass(node: ViewNode): string {
+  return `kind-${isExternal(node) ? "external" : node.kind}`;
 }
 
 export const RULER_WIDTH = 136;
@@ -64,18 +56,12 @@ function statusChip(status: Status): HTMLElement {
 
 function renderHead(column: Column, folded = false): HTMLElement {
   const { node } = column;
-  const head = el("div", `col-head ${kindClass(column)}`);
+  const head = el("div", `col-head ${kindClass(node)}`);
   head.dataset.node = node.id;
   // An external names the file it is taken from in small type above its name.
-  const external = externalOf(column);
-  if (external !== null) {
-    head.append(el("div", "col-origin", guessedFileName(external.module)));
-  }
+  if (isExternal(node)) head.append(el("div", "col-origin", guessedFileName(node.module)));
   const title = el("div", "col-title");
-  // A value read straight from another file is named as the formulas spell
-  // it (`n::limit`); a param that receives one has a name of its own.
-  const name = isExternal(node) ? node.label : node.name;
-  title.append(el("span", "mark", markOf(column)), el("span", "name", name));
+  title.append(el("span", "mark", markOf(node)), el("span", "name", node.name));
   // The first line of the `///` doc sits after the name, cut short; folded, there is no room.
   const doc = node.doc?.split("\n")[0]?.trim() ?? "";
   if (doc !== "" && !folded) {
@@ -237,9 +223,9 @@ function renderFolded(column: Column, band: Band, hidden: Hidden): HTMLElement {
     return root;
   }
   root.classList.add("strip");
-  const head = el("div", `col-head fold-head ${kindClass(column)}`);
+  const head = el("div", `col-head fold-head ${kindClass(column.node)}`);
   head.dataset.node = column.node.id;
-  head.append(el("span", "mark", markOf(column)));
+  head.append(el("span", "mark", markOf(column.node)));
   root.append(head);
   const strip = el("div", "fold-strip");
   strip.append(el("span", "fold-name", column.node.name));
@@ -266,9 +252,33 @@ function renderColumn(
   options: RenderOptions,
   axes: ReadonlyMap<string, Axis>,
 ): HTMLElement {
-  if (options.folded.has(column.node.id)) return renderFolded(column, band, options.hidden);
-  if (column.rows.length === 0) return renderBox(column);
-  return renderTable(column, band, options.hidden, axes);
+  const element = options.folded.has(column.node.id)
+    ? renderFolded(column, band, options.hidden)
+    : column.rows.length === 0
+      ? renderBox(column)
+      : renderTable(column, band, options.hidden, axes);
+  return column.received === null ? element : renderStacked(column.received, element);
+}
+
+/**
+ * A param on top of the imported value it receives: both declarations are
+ * there, the value behind and shifted up and left, so its file shows along
+ * its top edge. The param keeps its place, and with it the rows of its band.
+ */
+function renderStacked(received: ViewNode, front: HTMLElement): HTMLElement {
+  const stacked = el("div", "stacked");
+  const back = el("div", "col back");
+  back.dataset.node = received.id;
+  const head = el("div", "col-head kind-external");
+  head.dataset.node = received.id;
+  head.append(el("div", "col-origin", guessedFileName(received.module)));
+  const title = el("div", "col-title");
+  title.append(el("span", "mark", EXTERNAL_MARK), el("span", "name", received.name));
+  head.append(title);
+  back.append(head);
+  setTip(back, `${received.label}: the value this param receives`, "hint");
+  stacked.append(back, front);
+  return stacked;
 }
 
 /**

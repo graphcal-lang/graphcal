@@ -18,9 +18,8 @@ export function zoneOf(role: Role): Zone {
 export interface Column {
   node: ViewNode;
   /**
-   * The value of another file this param receives and stands for (see
-   * `receivedBy`): the column shows where the value comes from, and the
-   * received node has no column of its own.
+   * The value of another file this param receives (see `receivedBy`): it is
+   * drawn behind this column, and has no column of its own.
    */
   received: ViewNode | null;
   role: Role;
@@ -89,9 +88,9 @@ export interface Band {
 
 export interface Layout {
   bands: Band[];
-  /** The column of each node drawn; a received node (`standIns`) has none. */
+  /** The column of each node placed; a received node (`standIns`) has none. */
   columns: Map<string, Column>;
-  /** For each node that is not drawn, the param drawn in its place. */
+  /** For each node drawn behind a param instead of placed, that param. */
   standIns: Map<string, string>;
   /** Direct consumers of each node id within the module. */
   users: Map<string, string[]>;
@@ -100,8 +99,9 @@ export interface Layout {
 }
 
 function roleOf(node: ViewNode, hasUsers: boolean): Role {
-  // A value read from another file is an input of this one.
-  if (isExternal(node)) return "param";
+  // A value read from another file is an input of this one, unless it is a
+  // constant there: a constant is one wherever it is read.
+  if (isExternal(node)) return node.kind === "const" ? "const" : "param";
   switch (node.kind) {
     case "const":
       return "const";
@@ -159,9 +159,9 @@ function usersOf(model: ViewModel): Map<string, string[]> {
  *
  * `param margin: Dimensionless = @n::margin;` and the imported `n::margin`
  * would be two boxes with the same value side by side. When nothing else
- * reads the imported value, the param stands for both: one box, under the
- * param's name (the one the file's formulas use) with the origin of the
- * value. A value some formula also reads directly keeps its own box.
+ * reads the imported value, the two are stacked: the param in its place,
+ * the value behind it. A value some formula also reads directly keeps a
+ * place of its own, where its wires can leave it.
  */
 export function receivedBy(model: ViewModel): Map<string, ViewNode> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));

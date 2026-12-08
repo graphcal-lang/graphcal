@@ -6,7 +6,7 @@ const imported = (id: string) =>
   viewNode(id, { kind: "const", module: "p.nominal", origin: { kind: "imported" } });
 
 describe("a param that only names an imported value", () => {
-  test("stands for it: one column, under the param, with the value's origin", () => {
+  test("is placed alone, with the value behind it", () => {
     const model = viewModel([
       imported("n::margin"),
       viewNode("margin", { deps: ["n::margin"], receives: "n::margin" }),
@@ -38,7 +38,7 @@ describe("a param that only names an imported value", () => {
     expect(receivedBy(model).size).toBe(0);
   });
 
-  test("a copy of a value of this file, or of another sheet's result, is not merged", () => {
+  test("a copy of a value of this file, or of another sheet's result, is not stacked", () => {
     const model = viewModel([
       viewNode("own"),
       viewNode("copy", { deps: ["own"], receives: "own" }),
@@ -50,6 +50,21 @@ describe("a param that only names an imported value", () => {
       viewNode("out", { deps: ["e::out"], receives: "e::out" }),
     ]);
     expect(receivedBy(model).size).toBe(0);
+  });
+
+  test("an imported value placed on its own is a constant where it is one, else an input", () => {
+    const model = viewModel([
+      imported("n::limit"),
+      viewNode("e::out", {
+        kind: "node",
+        module: "p.e",
+        origin: { kind: "included", instance: { id: "i", name: "e", bound: false } },
+      }),
+      viewNode("check", { kind: "assert", deps: ["n::limit", "e::out"] }),
+    ]);
+    const { columns } = computeLayout(model);
+    expect(columns.get("n::limit")?.role).toBe("const");
+    expect(columns.get("e::out")?.role).toBe("param");
   });
 
   test("a model from an engine that does not say what a param receives is drawn as before", () => {
