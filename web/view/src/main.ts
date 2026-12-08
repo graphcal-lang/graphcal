@@ -680,6 +680,17 @@ function rowMenu(s: Sheet, label: HTMLElement, event: MouseEvent): void {
  * beside` opens what the sheet `s` reads the node from as a pane: the include
  * instance with its arguments, or the imported module.
  */
+/**
+ * The value the param `id` receives, while the two are stacked or the reader
+ * spread them out: the param's box offers that value's menu too.
+ */
+function receivedOf(s: Sheet, id: string | undefined): ViewNode | null {
+  const param = s.model.nodes.find((n) => n.id === id);
+  const received = s.model.nodes.find((n) => n.id === param?.receives);
+  if (!received) return null;
+  return s.layout.standIns.has(received.id) || s.spread.has(received.id) ? received : null;
+}
+
 /** Spread a received value out beside its param, or stack it behind it again. */
 function spread(s: Sheet, id: string, out: boolean): void {
   spreadReceived(s, id, out);
@@ -738,7 +749,9 @@ panesEl.addEventListener("contextmenu", (event) => {
     return;
   }
   const head = target.closest<HTMLElement>(".col-head.kind-external");
-  const node = head?.dataset.node ? s.model.nodes.find((n) => n.id === head.dataset.node) : null;
+  const node =
+    (head?.dataset.node ? s.model.nodes.find((n) => n.id === head.dataset.node) : null) ??
+    receivedOf(s, target.closest<HTMLElement>(".col")?.dataset.node);
   if (!node) return;
   event.preventDefault();
   externalMenu(ws, s, node, event);
