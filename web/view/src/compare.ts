@@ -111,6 +111,8 @@ export function changedEntries(
   axisKeys: readonly (readonly string[])[],
 ): Set<string>[] {
   const changed = axisKeys.map(() => new Set<string>());
+  // Nothing to compare cell by cell: the walk below would visit every cell for nothing.
+  if (!change || change.kind === "added" || change.kind === "downstream") return changed;
   const visit = (path: string[]): void => {
     const keys = axisKeys[path.length];
     if (keys === undefined) {

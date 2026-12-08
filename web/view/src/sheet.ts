@@ -111,10 +111,35 @@ export function createSheet(
   };
 }
 
-/** Take a fresh model of the sheet's target; the reader's folds, arrangements and selection stay. */
+/**
+ * Take a fresh model of the sheet's target; the reader's folds, arrangements
+ * and selection stay. An arrangement names its axes by position, so that of a
+ * table whose axes are no longer the same ones is dropped; and where a table
+ * ends up laid out otherwise, a selected cell of it is no longer where it was.
+ */
 export function adoptModel(sheet: Sheet, model: ViewModel): void {
+  const before = new Map(sheet.model.nodes.map((node) => [node.id, node.axes]));
+  for (const node of model.nodes) {
+    const axes = before.get(node.id);
+    const same =
+      axes !== undefined &&
+      axes.length === node.axes.length &&
+      axes.every((axis, i) => axis === node.axes[i]);
+    if (!same) sheet.arranged.delete(node.id);
+  }
+  const selection = sheet.selection;
+  const was = selection === null ? null : (sheet.base.columns.get(selection.id) ?? null);
   sheet.model = model;
   sheet.base = baseLayoutOf(model, sheet.arranged);
+  if (selection === null || was === null) return;
+  const now = sheet.base.columns.get(selection.id) ?? null;
+  const moved =
+    now === null ||
+    now.arrangement?.row !== was.arrangement?.row ||
+    now.arrangement?.col !== was.arrangement?.col ||
+    now.node.axes.length !== was.node.axes.length ||
+    now.node.axes.some((axis, i) => axis !== was.node.axes[i]);
+  if (moved) sheet.selection = { ...selection, row: null, sub: null };
 }
 
 /** Lay a table's axes out as `arrangement`; a selected cell of it is no longer where it was. */

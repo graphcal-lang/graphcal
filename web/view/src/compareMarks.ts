@@ -1,6 +1,6 @@
 // The changes since the base ref, put on a rendered sheet: frames on
 // columns, tint on cells, `was` under boxes, green wires between changed nodes.
-import { cellKeys, roleOf } from "./arrange.ts";
+import { cellKeys, heldOf, roleOf } from "./arrange.ts";
 import { changedEntries, previousValue, type ModelDiff } from "./compare.ts";
 import type { Layout } from "./layout.ts";
 import type { ViewModel } from "./model.ts";
@@ -67,7 +67,8 @@ export function markChanges(
       setTip(cell, cellTip(statusOf(node), displayOf(was)));
     }
     const chips = [...col.querySelectorAll<HTMLElement>(".axis-chip")];
-    if (arrangement !== null && chips.length > 0) {
+    // Only a held axis hides cells: with none, there is no chip to mark.
+    if (arrangement !== null && chips.length > 0 && heldOf(arrangement).length > 0) {
       const changed = changedEntries(
         change,
         node.value,

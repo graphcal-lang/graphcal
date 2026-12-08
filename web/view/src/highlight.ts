@@ -10,21 +10,25 @@ import type { Sheet } from "./sheet.ts";
 import { trace } from "./selection.ts";
 
 /**
- * The entry key per axis of a cell of `node`: its row, its column and where
- * the table's other axes are held. Empty for a head or a scalar.
+ * The entry keys per axis of a cell of `node`: its row, its column and where
+ * the table's other axes are held. An axis the table carries twice (a square
+ * matrix) has a key per occurrence. Empty for a head or a scalar.
  */
 export function cellEntries(
   node: ViewNode | undefined,
   arrangement: Arrangement | null,
   row: string | null,
   sub: string | null,
-): Map<string, string> {
-  const entries = new Map<string, string>();
+): Map<string, Set<string>> {
+  const entries = new Map<string, Set<string>>();
   if (!node || arrangement === null || row === null) return entries;
   cellKeys(arrangement, row, sub).forEach((key, i) => {
     const axis = node.axes[i];
     // A column axis without a picked column says nothing about it.
-    if (axis !== undefined && !(i === arrangement.col && sub === null)) entries.set(axis, key);
+    if (axis === undefined || (i === arrangement.col && sub === null)) return;
+    const keys = entries.get(axis) ?? new Set<string>();
+    keys.add(key);
+    entries.set(axis, keys);
   });
   return entries;
 }
@@ -32,15 +36,24 @@ export function cellEntries(
 /**
  * Whether a cell of a related node (its entry key per axis) relates to the
  * selected cell: it agrees on every axis the two nodes share, and they share
- * one (a sum over Component still shares Mode).
+ * one (a sum over Component still shares Mode). On an axis either carries
+ * twice, nothing says which occurrence answers which, so agreeing on any one
+ * is enough: an entry of a vector relates to its row and its column of a
+ * square matrix.
  */
 export function relatesTo(
-  selected: ReadonlyMap<string, string>,
+  selected: ReadonlyMap<string, ReadonlySet<string>>,
   axes: readonly string[],
-  cell: (axis: string) => string | undefined,
+  cell: (axis: string) => ReadonlySet<string> | undefined,
 ): boolean {
   const shared = axes.filter((axis) => selected.has(axis));
-  return shared.length > 0 && shared.every((axis) => cell(axis) === selected.get(axis));
+  return (
+    shared.length > 0 &&
+    shared.every((axis) => {
+      const own = cell(axis);
+      return own !== undefined && [...(selected.get(axis) ?? [])].some((key) => own.has(key));
+    })
+  );
 }
 
 function clearHighlights(s: Sheet): void {

@@ -54,6 +54,7 @@ export class Menu {
     }
     this.el.hidden = false;
     this.el.style.left = `${Math.min(x, window.innerWidth - this.el.offsetWidth - 8)}px`;
-    this.el.style.top = `${Math.min(y, window.innerHeight - this.el.offsetHeight - 8)}px`;
+    // A menu taller than the window scrolls inside it (see `.menu`), so its top stays in reach.
+    this.el.style.top = `${Math.max(8, Math.min(y, window.innerHeight - this.el.offsetHeight - 8))}px`;
   }
 }

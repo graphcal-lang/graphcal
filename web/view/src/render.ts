@@ -234,10 +234,13 @@ function renderTable(
 }
 
 /** A scalar box: one value, unit set apart. */
-function renderBox(column: Column): HTMLElement {
+function renderBox(column: Column, axes: ReadonlyMap<string, Axis>): HTMLElement {
   const root = el("div", `col role-${column.role} box`);
   root.dataset.node = column.node.id;
   root.append(renderHead(column));
+  // A table whose row axis has no entry to list is drawn as a box; its chips
+  // stay, so another of its axes can be put down the rows.
+  if (column.node.axes.length > 1) root.append(renderChips(column, axes));
   const body = el("div", "box-value");
   body.dataset.node = column.node.id;
   // The whole value area answers a hover, not only the short word in it.
@@ -294,7 +297,7 @@ function renderColumn(
   axes: ReadonlyMap<string, Axis>,
 ): HTMLElement {
   if (options.folded.has(column.node.id)) return renderFolded(column, band, options.hidden);
-  if (column.rows.length === 0) return renderBox(column);
+  if (column.rows.length === 0) return renderBox(column, axes);
   return renderTable(column, band, options.hidden, axes);
 }
 

@@ -402,6 +402,8 @@ function adoptModels(models: ViewModel[]): void {
   if (changed) {
     render();
     renderFormula();
+    // An arrangement the new model dropped leaves the address too.
+    writeArranged(ws);
   }
   markEdited();
   renderSheetHead();
