@@ -14,6 +14,8 @@
   --power: #e0a33b;
   --type: #4fb3bf;
   --bool: #7cc67c;
+  /* What a change reached without being edited itself. */
+  --reach: #cbd867;
   --seed: #f0f2f5;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -1460,16 +1462,16 @@ body {
   border-color: var(--bool);
   box-shadow: 0 0 0 1px var(--bool);
 }
-/* A value changed by a change upstream: lit the way a selection's trace is, in green. */
+/* A value changed by a change upstream: not edited itself, so in the reach's yellow-green. */
 .col.diff-value {
-  border-color: var(--bool);
+  border-color: var(--reach);
 }
 .col.diff-value .col-head {
-  background: rgba(124, 198, 124, 0.14);
+  background: rgba(203, 216, 103, 0.14);
 }
 /* Reads a change but came out the same: the lighter frame of a trace's far reach. */
 .col.diff-downstream {
-  border-color: rgba(124, 198, 124, 0.55);
+  border-color: rgba(203, 216, 103, 0.55);
 }
 .col.sel.diff-added,
 .col.sel.diff-expr,
@@ -1489,6 +1491,14 @@ body {
 .arrow-diff {
   fill: var(--bool);
 }
+/* A wire into a node the change only reached. */
+.wire.diff.reach {
+  stroke: var(--reach);
+}
+.wire-dot.diff.reach,
+.arrow-reach {
+  fill: var(--reach);
+}
 .diff-tag {
   margin-left: 6px;
   padding: 0 4px;
@@ -1502,6 +1512,9 @@ body {
 }
 .cell.diff-cell {
   background: rgba(124, 198, 124, 0.18);
+}
+.col.diff-value .cell.diff-cell {
+  background: rgba(203, 216, 103, 0.18);
 }
 .box-value:has(.was) {
   flex-wrap: wrap;

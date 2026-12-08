@@ -296,6 +296,7 @@ export function drawWires(
     marker("arrow", "arrow-idle"),
     marker("arrow-lit", "arrow-lit"),
     marker("arrow-diff", "arrow-diff"),
+    marker("arrow-reach", "arrow-reach"),
   );
   svg.append(defs);
   const laneY = (channel: number, lane: number): number => {
