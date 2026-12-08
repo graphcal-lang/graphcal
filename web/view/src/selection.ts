@@ -25,7 +25,8 @@ export function trace(selection: Selection, model: ViewModel, layout: Layout): T
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   const next = (id: string): string[] =>
     selection.mode === "deps"
-      ? (byId.get(id)?.deps ?? []).filter((d) => layout.columns.has(d))
+      ? // A value drawn behind its param is on the sheet too, without a column.
+        (byId.get(id)?.deps ?? []).filter((d) => layout.columns.has(d) || layout.standIns.has(d))
       : (layout.users.get(id) ?? []);
   const direct = new Set(next(selection.id));
   const all = new Set<string>();

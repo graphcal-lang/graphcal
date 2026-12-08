@@ -62,9 +62,10 @@ export function applySelection(s: Sheet, diff: ModelDiff | null): void {
   const mark = (id: string, cls: string): void => {
     const column = layout.columns.get(id);
     const col = viewEl.querySelector<HTMLElement>(`.col[data-node="${id}"]`);
-    if (!col || !column) return;
+    if (!col) return;
     col.classList.add(cls);
-    if (id === selection.id) return;
+    // A value behind its param has no column, and no cells to relate.
+    if (!column || id === selection.id) return;
     const [first, second] = column.node.axes;
     for (const cell of col.querySelectorAll<HTMLElement>(".cell")) {
       const keyOf = (axis: string): string | undefined =>
