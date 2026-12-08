@@ -6,7 +6,7 @@ import { markChangedWires } from "./compareMarks.ts";
 import type { ModelDiff } from "./compare.ts";
 import type { ViewNode } from "./model.ts";
 import type { Sheet } from "./sheet.ts";
-import { trace, type Selection } from "./selection.ts";
+import type { Selection, Trace } from "./selection.ts";
 
 /** The selected cell's entry key per axis of the selected node. */
 export function selectedEntries(
@@ -47,24 +47,30 @@ function clearHighlights(s: Sheet): void {
   }
 }
 
-/** Light the sheet's selection and its trace; `diff` lights the changed wires under it. */
-export function applySelection(s: Sheet, diff: ModelDiff | null): void {
+/** What a sheet lights of the selection: its own, or another sheet's that reaches it. */
+export interface SheetTrace {
+  selection: Selection;
+  /** The selected cell's entry key per axis of the selected node. */
+  entries: ReadonlyMap<string, string>;
+  trace: Trace;
+  /** Whether the selected node is on this sheet. */
+  own: boolean;
+}
+
+/** Light the selection and its trace on the sheet; `diff` lights the changed wires under it. */
+export function applySelection(s: Sheet, diff: ModelDiff | null, lit: SheetTrace | null): void {
   clearHighlights(s);
   if (diff) markChangedWires(s.wiresEl, diff);
-  const { selection, model, layout, viewEl, wiresEl } = s;
-  if (!selection) return;
+  if (!lit) return;
+  const { layout, viewEl, wiresEl } = s;
+  const { selection, entries, trace: result, own } = lit;
 
-  const result = trace(selection, model, layout);
-  const entries = selectedEntries(
-    selection,
-    model.nodes.find((n) => n.id === selection.id),
-  );
   const mark = (id: string, cls: string): void => {
     const column = layout.columns.get(id);
     const col = viewEl.querySelector<HTMLElement>(`.col[data-node="${id}"]`);
-    if (!col || !column) return;
+    if (!column || !col) return;
     col.classList.add(cls);
-    if (id === selection.id) return;
+    if (own && id === selection.id) return;
     const [first, second] = column.node.axes;
     for (const cell of col.querySelectorAll<HTMLElement>(".cell")) {
       const keyOf = (axis: string): string | undefined =>
@@ -72,9 +78,9 @@ export function applySelection(s: Sheet, diff: ModelDiff | null): void {
       if (relatesTo(entries, column.node.axes, keyOf)) cell.classList.add("rel-cell");
     }
   };
-  mark(selection.id, "sel");
+  if (own) mark(selection.id, "sel");
   for (const id of result.all) mark(id, result.direct.has(id) ? "rel-direct" : "rel-all");
-  if (selection.row !== null) {
+  if (own && selection.row !== null) {
     const band = viewEl.querySelector(
       `.band[data-band="${layout.columns.get(selection.id)?.bandIndex}"]`,
     );

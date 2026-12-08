@@ -5,7 +5,14 @@
 import { Camera, centredOf, isMode, overviewOf } from "./camera.ts";
 import { changeNote, diffModels, summarize, type ModelDiff } from "./compare.ts";
 import { markChanges } from "./compareMarks.ts";
-import { crossLinks, drawCrossWires, extraLanes, type CrossSheet } from "./cross.ts";
+import {
+  crossLinks,
+  drawCrossWires,
+  extraLanes,
+  lightCrossWires,
+  type CrossLink,
+  type CrossSheet,
+} from "./cross.ts";
 import { button, need, span } from "./dom.ts";
 import { cellRange, editableExpr, planCellEdit, planExprEdit, type EditPlan } from "./editing.ts";
 import { SourceEditor } from "./editor.ts";
@@ -15,7 +22,7 @@ import { FormulaBar } from "./formulaBar.ts";
 import { connectExtension } from "./extension.ts";
 import { mountGitHubBar } from "./githubBar.ts";
 import { GitHubHost } from "./githubHost.ts";
-import { applyPicked, applySelection } from "./highlight.ts";
+import { applyPicked, applySelection, selectedEntries } from "./highlight.ts";
 import type { Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
@@ -25,7 +32,7 @@ import { guessedFileName, instanceOf, isExternal, type ViewModel, type ViewNode 
 import { gapKeys, placeHalo, renderView, RULER_WIDTH } from "./render.ts";
 import { parseRoute } from "./route.ts";
 import { hiddenOf, pick } from "./rows.ts";
-import type { Selection } from "./selection.ts";
+import { traceAcross, type Selection } from "./selection.ts";
 import {
   activeSheet,
   adoptModel,
@@ -160,23 +167,46 @@ function showNote(message: string | null, kind: NoteKind = "error"): void {
   formula.note(message, kind);
 }
 
-function highlight(s: Sheet): void {
-  applySelection(s, diffOf(s));
+/** The wires between the sheets, as last drawn. */
+let links: CrossLink[] = [];
+
+/** Light the selection on every sheet its trace reaches, and on the wires between them. */
+function highlight(): void {
+  if (!ws) return;
+  const selected = ws.sheets.find((s) => s.selection !== null);
+  const selection = selected?.selection ?? null;
+  const traced =
+    selected && selection ? traceAcross<CrossSheet, CrossLink>(selection, selected, links) : null;
+  const entries = selection
+    ? selectedEntries(
+        selection,
+        selected?.model.nodes.find((n) => n.id === selection.id),
+      )
+    : new Map<string, string>();
+  for (const s of ws.sheets) {
+    const trace = traced?.sheets.get(s);
+    applySelection(
+      s,
+      diffOf(s),
+      selection && trace ? { selection, entries, trace, own: s === selected } : null,
+    );
+  }
+  lightCrossWires(crossEl, links, traced?.hops ?? new Map());
   renderFormula();
 }
 
 /** Draw every sheet's wires, then the wires between sheets, and re-apply highlights. */
 function redraw(): void {
   if (!ws) return;
-  const links = crossLinks(ws.sheets);
+  links = crossLinks(ws.sheets);
   const ownLanes = new Map<CrossSheet, Map<number, number>>();
   for (const s of ws.sheets) {
     ownLanes.set(s, drawWires(s.wiresEl, s.viewEl, s.layout, s.plan, extraLanes(links, s)));
     placeHalo(s.viewEl);
-    highlight(s);
     applyPicked(s);
   }
   drawCrossWires(crossEl, panesEl, links, ownLanes);
+  highlight();
 }
 
 /** Horizontal room for the main sheet's zones: the canvas minus ruler, paddings, and the gutter. */
@@ -409,13 +439,10 @@ function revealGap(s: Sheet, gap: HTMLElement): void {
 function select(s: Sheet, selection: Selection | null): void {
   if (!ws) return;
   for (const other of ws.sheets) {
-    if (other !== s && other.selection !== null) {
-      other.selection = null;
-      highlight(other);
-    }
+    if (other !== s) other.selection = null;
   }
   s.selection = selection;
-  highlight(s);
+  highlight();
   syncEditorSelection();
 }
 
