@@ -748,9 +748,11 @@ panesEl.addEventListener("contextmenu", (event) => {
     rowMenu(s, label, event);
     return;
   }
-  const head = target.closest<HTMLElement>(".col-head.kind-external");
+  // An external by its head, the value behind a param anywhere on its edge,
+  // or the param in front of one.
+  const own = target.closest<HTMLElement>(".col-head.kind-external, .col.back")?.dataset.node;
   const node =
-    (head?.dataset.node ? s.model.nodes.find((n) => n.id === head.dataset.node) : null) ??
+    (own ? s.model.nodes.find((n) => n.id === own) : null) ??
     receivedOf(s, target.closest<HTMLElement>(".col")?.dataset.node);
   if (!node) return;
   event.preventDefault();

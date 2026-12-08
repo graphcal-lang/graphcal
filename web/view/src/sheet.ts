@@ -178,6 +178,18 @@ export function entryNames(s: Sheet, node: ViewNode, keys: readonly string[]): s
 }
 
 /**
+ * The room a rendered box takes: its own, or, with a value drawn behind it,
+ * from that value's top left corner to its own bottom right.
+ */
+function occupied(col: HTMLElement): BoxSize {
+  const rect = col.getBoundingClientRect();
+  const back = col.parentElement?.querySelector<HTMLElement>(":scope > .col.back");
+  if (!back) return { width: rect.width, height: rect.height };
+  const behind = back.getBoundingClientRect();
+  return { width: rect.right - behind.left, height: rect.bottom - behind.top };
+}
+
+/**
  * Render once to measure boxes and axis-band zones, then pack the no-axis
  * boxes into stacks so everything fits the width. Width left over after a
  * first packing is handed to the zones that had to stack, and they repack.
@@ -188,10 +200,9 @@ export function fit(s: Sheet, available: number): Layout {
   const { folded } = options;
   renderView(viewEl, base, options);
   const sizes = new Map<string, BoxSize>();
-  for (const col of viewEl.querySelectorAll<HTMLElement>(".band-scalar .col")) {
+  for (const col of viewEl.querySelectorAll<HTMLElement>(".band-scalar .col:not(.back)")) {
     if (!col.dataset.node) continue;
-    const rect = col.getBoundingClientRect();
-    sizes.set(col.dataset.node, { width: rect.width, height: rect.height });
+    sizes.set(col.dataset.node, occupied(col));
   }
   const size = (id: string): BoxSize => sizes.get(id) ?? { width: 0, height: 0 };
 
@@ -202,9 +213,9 @@ export function fit(s: Sheet, available: number): Layout {
     for (const zoneEl of viewEl.querySelectorAll<HTMLElement>(
       `.band-axis .zone[data-zone="${zone}"]`,
     )) {
-      const cols = [...zoneEl.querySelectorAll<HTMLElement>(".col")];
+      const cols = [...zoneEl.querySelectorAll<HTMLElement>(".col:not(.back)")];
       const inner =
-        cols.reduce((sum, col) => sum + col.getBoundingClientRect().width, 0) +
+        cols.reduce((sum, col) => sum + occupied(col).width, 0) +
         Math.max(0, cols.length - 1) * BOX_GAP;
       axisWidth = Math.max(axisWidth, inner);
     }

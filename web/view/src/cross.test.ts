@@ -165,6 +165,40 @@ describe("crossLinks", () => {
   });
 });
 
+describe("a value behind its param", () => {
+  const units: ViewModel = {
+    version: 1,
+    module: { id: "p.units", file: "src/units.gcl", package: "p" },
+    target: { kind: "module" },
+    indexes: [],
+    nodes: [node("units/g", { name: "g", module: "p.units", kind: "const" })],
+  };
+  const imported = node("g", { module: "p.units", kind: "const", origin: { kind: "imported" } });
+  const reader = (axes: string[]): ViewModel => ({
+    ...project().main,
+    indexes: [
+      { id: "Mode", name: "Mode", module: "p.main", entries: [{ key: "a", display: "a" }] },
+    ],
+    nodes: [
+      { ...imported, axes },
+      node("margin", { kind: "param", axes, deps: ["g"], receives: "g" }),
+    ],
+  });
+  const linkOf = (axes: string[]) => crossLinks([sheetOf(reader(axes)), sheetOf(units)])[0];
+
+  test("a wire ends at the value, not at the param in front of it", () => {
+    expect(linkOf([])?.toId).toBe("g");
+  });
+
+  test("without an axis the wire enters the strip left of the param", () => {
+    expect(linkOf([])?.toSide).toBe("behind");
+  });
+
+  test("in a table the wire enters from the top, which the param leaves free", () => {
+    expect(linkOf(["Mode"])?.toSide).toBe("top");
+  });
+});
+
 describe("panes", () => {
   test("an instance's pane sits beside its reader, and is the target it reads", () => {
     const { main, l } = project();
