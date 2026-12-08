@@ -89,9 +89,11 @@ still check, so a library with a required param can be edited. Its rules:
 - A param whose default is exactly a reference to one declaration
   (`param margin: Dimensionless = @n::margin;`) names that declaration's node
   in `receives`. When the declaration is imported and nothing else reads it,
-  the sheet draws the two as one box: the param, under its own name, with the
-  file the value comes from (`receivedBy` in `src/layout.ts`). A value read
-  straight from another file is named as the formulas spell it (`n::limit`).
+  the sheet stacks the two: the param in its place, the value behind it,
+  shifted up and left so its file shows (`receivedBy` in `src/layout.ts`).
+  Both stay declarations of their own: the value can be selected, and its
+  menu spreads it out beside the param or stacks it back. An imported
+  constant placed on its own is in the const zone.
 - A node without a value because a formula is unfinished says so in
   `unavailable`: `{ kind: "todo" }` for a `todo` hole of its own, or
   `{ kind: "blocked", unfinished }` naming the unfinished declarations it
