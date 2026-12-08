@@ -1528,7 +1528,7 @@ body {
   font-size: 8px;
 }
 
-/* The code pane in a comparison: the lines that changed since the base, and in a table the cells. */
+/* The code pane in a comparison: the lines that changed since the base, and in them a table's changed cells. */
 .cm-editor .cm-diff-line {
   background: rgba(124, 198, 124, 0.12);
 }

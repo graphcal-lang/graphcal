@@ -1,15 +1,15 @@
 // What changed in a file since the base ref, as the code pane marks it on
-// the head's text: the changed lines, and in a table only the cells that
-// changed. Lines are compared with runs of whitespace as one space, so a
-// table whose columns were only re-aligned is not marked. Nothing of the
+// the head's text: the changed lines, and within a table's line the cells
+// that changed. Lines are compared with runs of whitespace as one space, so
+// a table whose columns were only re-aligned is not marked. Nothing of the
 // base's text is shown: a removed line leaves no mark. Pure.
 import type { Range, ViewModel, ViewNode } from "./model.ts";
 import { oneLine } from "./values.ts";
 
 export interface SourceMarks {
-  /** 0-based lines of the head's text marked whole. */
+  /** 0-based lines of the head's text that changed. */
   lines: number[];
-  /** Ranges of the head's text marked alone: the changed cells of tables. */
+  /** Ranges marked more strongly within those lines: the changed cells of tables. */
   ranges: Range[];
 }
 
@@ -118,10 +118,9 @@ function sameKeys(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * The marks for `file`, whose text is `headText` and was `baseText` (null: a
- * new file, marked whole). With both models, a changed table is marked cell
- * by cell: a changed line that holds changed cells marks only those. The
- * models' ranges must be on these texts; without the models only lines are
- * marked.
+ * new file, marked whole). With both models, the changed cells of a table
+ * are marked within their lines. The models' ranges must be on these texts;
+ * without the models only lines are marked.
  */
 export function sourceMarks(
   file: string,
@@ -138,8 +137,6 @@ export function sourceMarks(
   const baseLines = baseText.split("\n");
   const changed = changedLines(baseLines.map(oneLine), headLines.map(oneLine));
   const ranges: Range[] = [];
-  /** Lines that hold a changed cell: the cell is marked, not the line. */
-  const refined = new Set<number>();
   if (base !== null && head !== null) {
     const before = baseCells(base, baseLines, file);
     for (const node of head.nodes) {
@@ -152,12 +149,13 @@ export function sourceMarks(
         const was = written.find((old) => sameKeys(old.keys, cell.keys));
         if (was !== undefined && was.text === oneLine(text)) continue;
         ranges.push(cell.range);
+        // A line paired with another one like it would hide the cell's change.
         for (let line = cell.range.start.line; line <= cell.range.end.line; line += 1) {
-          refined.add(line);
+          changed.add(line);
         }
       }
     }
   }
-  const lines = [...changed].filter((line) => !refined.has(line)).sort((a, b) => a - b);
+  const lines = [...changed].sort((a, b) => a - b);
   return { lines, ranges };
 }

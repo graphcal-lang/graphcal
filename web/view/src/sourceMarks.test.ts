@@ -66,7 +66,7 @@ describe("sourceMarks", () => {
     });
   });
 
-  test("in a table only the changed cells are marked, through re-aligned columns", () => {
+  test("in a table the changed cells are marked within their lines, through re-aligned columns", () => {
     const base = "t = table {\n    A: 1 g;\n    Bb: 9999 g;\n};\n";
     const head = "t = table {\n    A:            1 g;\n    Bb:  todo<Mass> {};\n};\n";
     const marks = sourceMarks(
@@ -87,7 +87,7 @@ describe("sourceMarks", () => {
       ]),
     );
     expect(marks).toEqual({
-      lines: [],
+      lines: [2],
       ranges: [{ start: { line: 2, character: 9 }, end: { line: 2, character: 22 } }],
     });
   });
@@ -125,6 +125,6 @@ describe("sourceMarks", () => {
     expect(marks.ranges).toEqual([
       { start: { line: 2, character: 7 }, end: { line: 2, character: 10 } },
     ]);
-    expect(marks.lines).toEqual([4, 5, 6]);
+    expect(marks.lines).toEqual([2, 4, 5, 6]);
   });
 });
