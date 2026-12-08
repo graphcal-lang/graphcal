@@ -127,4 +127,11 @@ describe("sourceMarks", () => {
     ]);
     expect(marks.lines).toEqual([2, 4, 5, 6]);
   });
+
+  test("a file too long to order still marks a line written once more than at the base", () => {
+    const many = Array.from({ length: 2100 }, (_, i) => `// line ${i}`);
+    const base = ["// A", "// B", ...many].join("\n");
+    const head = ["// B", "// A", "// B", ...many].join("\n");
+    expect(sourceMarks("m.gcl", base, head, null, null).lines).toEqual([2]);
+  });
 });

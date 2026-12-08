@@ -32,9 +32,18 @@ function changedLines(base: readonly string[], head: readonly string[]): Set<num
   const n = endBase - start;
   const m = endHead - start;
   if (n * m > ORDERED_LIMIT) {
-    const known = new Set(base.slice(start, endBase));
+    // Too many pairs to order: each base line stands for one head line like it,
+    // so a line written once more than at the base is still marked.
+    const left = new Map<string, number>();
+    for (let i = start; i < endBase; i += 1) {
+      const line = base[i] as string;
+      left.set(line, (left.get(line) ?? 0) + 1);
+    }
     for (let j = start; j < endHead; j += 1) {
-      if (!known.has(head[j] as string)) changed.add(j);
+      const line = head[j] as string;
+      const count = left.get(line) ?? 0;
+      if (count === 0) changed.add(j);
+      else left.set(line, count - 1);
     }
   } else {
     const table: Uint32Array[] = [];

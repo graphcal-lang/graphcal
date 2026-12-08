@@ -844,7 +844,7 @@ function syncEditor(): void {
     return;
   }
   editor.show(file, source);
-  editor.setChanges(changesOf(s, file, source));
+  editor.setChanges(changesOf(s, file, source), source.text);
   syncEditorSelection();
 }
 
