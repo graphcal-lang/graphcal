@@ -755,12 +755,8 @@ panesEl.addEventListener("dblclick", (event) => {
     startCellEdit(s, cell);
     return;
   }
-  // The value behind a param spreads out beside it.
-  const back = target.closest<HTMLElement>(".col.back");
-  if (back?.dataset.node) {
-    spread(s, back.dataset.node, true);
-    return;
-  }
+  // The value behind a param has nothing to fold; its menu spreads it out.
+  if (target.closest(".col.back")) return;
   const head = target.closest<HTMLElement>(".col:not(.folded) .col-head");
   const id = head?.dataset.node;
   if (!id) return;
