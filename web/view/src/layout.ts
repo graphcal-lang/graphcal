@@ -161,9 +161,13 @@ function usersOf(model: ViewModel): Map<string, string[]> {
  * would be two boxes with the same value side by side. When nothing else
  * reads the imported value, the two are stacked: the param in its place,
  * the value behind it. A value some formula also reads directly keeps a
- * place of its own, where its wires can leave it.
+ * place of its own, where its wires can leave it; so does one the reader
+ * spread out (`spread`, by the value's id).
  */
-export function receivedBy(model: ViewModel): Map<string, ViewNode> {
+export function receivedBy(
+  model: ViewModel,
+  spread: ReadonlySet<string> = new Set(),
+): Map<string, ViewNode> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   const users = usersOf(model);
   const received = new Map<string, ViewNode>();
@@ -171,15 +175,16 @@ export function receivedBy(model: ViewModel): Map<string, ViewNode> {
     if (node.kind !== "param" || isExternal(node)) continue;
     const source = byId.get(node.receives ?? "");
     if (source === undefined || source.origin.kind !== "imported") continue;
+    if (spread.has(source.id)) continue;
     if ((users.get(source.id) ?? []).length !== 1) continue;
     received.set(node.id, source);
   }
   return received;
 }
 
-export function computeLayout(model: ViewModel): Layout {
+export function computeLayout(model: ViewModel, spread: ReadonlySet<string> = new Set()): Layout {
   const users = usersOf(model);
-  const received = receivedBy(model);
+  const received = receivedBy(model, spread);
   const standIns = new Map([...received].map(([param, source]) => [source.id, param]));
   const depths = computeDepths(model);
   const axes = axesOf(model);

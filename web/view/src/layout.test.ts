@@ -52,6 +52,17 @@ describe("a param that only names an imported value", () => {
     expect(receivedBy(model).size).toBe(0);
   });
 
+  test("a value the reader spread out has a place of its own again", () => {
+    const model = viewModel([
+      imported("n::margin"),
+      viewNode("margin", { deps: ["n::margin"], receives: "n::margin" }),
+    ]);
+    const layout = computeLayout(model, new Set(["n::margin"]));
+    expect([...layout.columns.keys()].sort()).toEqual(["margin", "n::margin"]);
+    expect(layout.columns.get("n::margin")?.role).toBe("const");
+    expect(layout.standIns.size).toBe(0);
+  });
+
   test("an imported value placed on its own is a constant where it is one, else an input", () => {
     const model = viewModel([
       imported("n::limit"),
