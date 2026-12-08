@@ -53,6 +53,10 @@ When an agent files a GitHub Issue or opens a GitHub Pull Request, put this aler
 
 The human developer must remove this note after verifying the description or comment's contents.
 
+## Dependency Advisories
+
+When `cargo audit` fails because of a RustSec advisory or a yanked crate, follow `internals/dependency-advisories.md`. Fix it in a separate pull request from `main`, never inside a feature branch. If the fixed release is younger than 7 days, the age-check override must be run by the human developer, not by the agent.
+
 ## Type Safety: Encode Semantics in Types, Not Conventions
 
 The compiler is the language's first user — its own implementation must hold itself to the same explicitness standard the language enforces on graphcal programs. Distinct semantic concepts must be distinct types; never lean on a string convention, naming pattern, or "everyone knows" rule when a typed alternative is possible.

@@ -10,6 +10,8 @@
 # To take an urgent fix earlier, re-resolve with
 # `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate>`. The age
 # check is then off for every crate that the update re-resolves, including
-# transitive dependencies, so review the whole Cargo.lock diff.
+# transitive dependencies, so review the whole Cargo.lock diff. For the full
+# procedure when `cargo audit` reports an advisory or a yanked crate, see
+# internals/dependency-advisories.md.
 [registry]
 global-min-publish-age = "7 days"
