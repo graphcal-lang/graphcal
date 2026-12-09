@@ -159,13 +159,24 @@ describe("diffModels", () => {
       axes,
     );
     const change = diffModels(model([before]), model([after])).nodes.get("t");
-    const keys = [
-      ["a", "b"],
-      ["bol", "eol"],
-    ];
-    expect(changedEntries(change, after.value, keys)).toEqual([new Set(["b"]), new Set(["eol"])]);
-    expect(changedEntries(undefined, after.value, keys)).toEqual([new Set(), new Set()]);
-    expect(changedEntries(change, after.value, [])).toEqual([]);
+    expect(changedEntries(change, after.value, 2)).toEqual([new Set(["b"]), new Set(["eol"])]);
+    // Asked again, the same answer comes back without another walk.
+    expect(changedEntries(change, after.value, 2)).toBe(changedEntries(change, after.value, 2));
+    expect(changedEntries(undefined, after.value, 2)).toEqual([new Set(), new Set()]);
+    expect(changedEntries(change, after.value, 0)).toEqual([]);
+
+    // A row the base does not have changed in every cell of it; one the head lost is not held.
+    const grown = node(
+      "t",
+      "table",
+      table({ a: { bol: "1", eol: "2" }, c: { bol: "5", eol: "6" } }),
+      axes,
+    );
+    const growth = diffModels(model([before]), model([grown])).nodes.get("t");
+    expect(changedEntries(growth, grown.value, 2)).toEqual([
+      new Set(["c"]),
+      new Set(["bol", "eol"]),
+    ]);
   });
 });
 

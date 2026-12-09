@@ -122,6 +122,18 @@ function sheetOf(target: Element): Sheet | null {
   return ws?.sheets.find((s) => s.paneEl === pane) ?? null;
 }
 
+/** The diff of a head model against the base it was last compared with (null: a new file). */
+const diffs = new WeakMap<ViewModel, { base: ViewModel | null; diff: ModelDiff }>();
+
+/** The changes from `base` to `head`, worked out once for the two: every redraw asks. */
+function diffBetween(base: ViewModel | null, head: ViewModel): ModelDiff {
+  const kept = diffs.get(head);
+  if (kept !== undefined && kept.base === base) return kept.diff;
+  const diff = diffModels(base, head);
+  diffs.set(head, { base, diff });
+  return diff;
+}
+
 /** What changed in a sheet since the base ref, when the address compares two refs and the base is read. */
 function diffOf(s: Sheet): ModelDiff | null {
   const compare = host.compare ?? null;
@@ -129,9 +141,9 @@ function diffOf(s: Sheet): ModelDiff | null {
   const base = compare.model(s.model);
   switch (base.kind) {
     case "absent":
-      return diffModels(null, s.model);
+      return diffBetween(null, s.model);
     case "present":
-      return diffModels(base.value, s.model);
+      return diffBetween(base.value, s.model);
     case "failed":
       // Nothing to compare against: no node is marked rather than every one.
       return null;
@@ -440,6 +452,8 @@ function adoptModels(models: ViewModel[]): void {
     else pendingPins.push(key);
   }
   if (changed) {
+    // An open menu was made from the model before: its choice would land on this one.
+    menu.close();
     render();
     renderFormula();
     // An arrangement the new model dropped leaves the address too.
@@ -513,7 +527,7 @@ function axisMenu(s: Sheet, chip: HTMLElement): void {
   const changed = changedEntries(
     diffOf(s)?.nodes.get(id),
     column.node.value,
-    column.node.axes.map((a) => s.layout.axes.get(a)?.keys ?? []),
+    column.node.axes.length,
   )[position];
   const rect = chip.getBoundingClientRect();
   menu.open(rect.left, rect.bottom + 2, [

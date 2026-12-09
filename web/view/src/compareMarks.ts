@@ -69,11 +69,7 @@ export function markChanges(
     const chips = [...col.querySelectorAll<HTMLElement>(".axis-chip")];
     // Only a held axis hides cells: with none, there is no chip to mark.
     if (arrangement !== null && chips.length > 0 && heldOf(arrangement).length > 0) {
-      const changed = changedEntries(
-        change,
-        node.value,
-        node.axes.map((axis) => layout.axes.get(axis)?.keys ?? []),
-      );
+      const changed = changedEntries(change, node.value, node.axes.length);
       for (const chip of chips) {
         const position = Number(chip.dataset.position);
         const role = roleOf(arrangement, position);
