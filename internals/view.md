@@ -86,6 +86,14 @@ still check, so a library with a required param can be edited. Its rules:
   that cannot be applied leaves the SI value, and the node lists why in
   `presentation`; every host projects the same way (`graphcal view` also
   prints those lines and exits with 1, as `graphcal eval` does).
+- A param whose default is exactly a reference to one declaration
+  (`param margin: Dimensionless = @n::margin;`) names that declaration's node
+  in `receives`. When the declaration is imported and nothing else reads it,
+  the sheet stacks the two: the param in its place, the value behind it,
+  shifted up and left so its file shows (`receivedBy` in `src/layout.ts`).
+  Both stay declarations of their own: the value can be selected, and its
+  menu spreads it out beside the param or stacks it back. An imported
+  constant placed on its own is in the const zone.
 - A node without a value because a formula is unfinished says so in
   `unavailable`: `{ kind: "todo" }` for a `todo` hole of its own, or
   `{ kind: "blocked", unfinished }` naming the unfinished declarations it

@@ -3,6 +3,7 @@ import { crossLinks, type CrossSheet } from "./cross.ts";
 import { computeLayout } from "./layout.ts";
 import type { ViewModel, ViewNode } from "./model.ts";
 import { depthsOf, references } from "./panes.ts";
+import { traceAcross, type Selection } from "./selection.ts";
 import { moduleTarget, readTarget, targetOf, type ViewTarget } from "./target.ts";
 
 function node(id: string, extra: Partial<ViewNode> = {}): ViewNode {
@@ -165,6 +166,60 @@ describe("crossLinks", () => {
   });
 });
 
+describe("a value behind its param", () => {
+  const units: ViewModel = {
+    version: 1,
+    module: { id: "p.units", file: "src/units.gcl", package: "p" },
+    target: { kind: "module" },
+    indexes: [],
+    nodes: [node("units/g", { name: "g", module: "p.units", kind: "const" })],
+  };
+  const imported = node("g", { module: "p.units", kind: "const", origin: { kind: "imported" } });
+  const reader = (axes: string[]): ViewModel => ({
+    ...project().main,
+    indexes: [
+      { id: "Mode", name: "Mode", module: "p.main", entries: [{ key: "a", display: "a" }] },
+    ],
+    nodes: [
+      { ...imported, axes },
+      node("margin", { kind: "param", axes, deps: ["g"], receives: "g" }),
+    ],
+  });
+  const linkOf = (axes: string[]) => crossLinks([sheetOf(reader(axes)), sheetOf(units)])[0];
+
+  test("a wire ends at the value, not at the param in front of it", () => {
+    expect(linkOf([])?.toId).toBe("g");
+  });
+
+  test("a trace goes through the value behind into the sheet that produces it", () => {
+    const sheets = [sheetOf(reader([])), sheetOf(units)];
+    const [readerSheet, unitsSheet] = sheets as [CrossSheet, CrossSheet];
+    const links = crossLinks(sheets);
+    const down = traceAcross(
+      { id: "margin", row: null, sub: null, mode: "deps" },
+      readerSheet,
+      links,
+    );
+    expect([...(down.sheets.get(readerSheet)?.all ?? [])]).toEqual(["g"]);
+    expect([...(down.sheets.get(unitsSheet)?.direct ?? [])]).toEqual(["units/g"]);
+    expect([...down.hops.values()]).toEqual([true]);
+    const up = traceAcross(
+      { id: "units/g", row: null, sub: null, mode: "uses" },
+      unitsSheet,
+      links,
+    );
+    expect([...(up.sheets.get(readerSheet)?.all ?? [])]).toEqual(["g", "margin"]);
+  });
+
+  test("without an axis the wire enters the strip left of the param", () => {
+    expect(linkOf([])?.toSide).toBe("behind");
+  });
+
+  test("in a table the wire enters from the top, which the param leaves free", () => {
+    expect(linkOf(["Mode"])?.toSide).toBe("top");
+  });
+});
+
 describe("panes", () => {
   test("an instance's pane sits beside its reader, and is the target it reads", () => {
     const { main, l } = project();
@@ -173,5 +228,55 @@ describe("panes", () => {
     // The includer's declaration does not make the main sheet a pane of the instance.
     expect(references(l)).toEqual([]);
     expect(depthsOf([main, l].map((model) => ({ key: targetOf(model), model })))).toEqual([0, 1]);
+  });
+});
+
+describe("traceAcross", () => {
+  const { main, l } = project();
+  const sheets = [sheetOf(main), sheetOf(l)];
+  const [mainSheet, lSheet] = sheets as [CrossSheet, CrossSheet];
+  const links = crossLinks(sheets);
+  const select = (id: string, mode: Selection["mode"]): Selection => ({
+    id,
+    row: null,
+    sub: null,
+    mode,
+  });
+  const lit = (hops: ReadonlyMap<unknown, boolean>): boolean[] =>
+    links.map((link) => hops.get(link) ?? false);
+
+  test("what a node reads goes on through the pane that produces it, and back", () => {
+    const { sheets: traced, hops } = traceAcross(select("y", "deps"), mainSheet, links);
+    // `y` reads the include's `out`: the port and its producer are both one step away.
+    expect([...(traced.get(mainSheet)?.direct ?? [])]).toEqual(["i:l/out"]);
+    expect([...(traced.get(lSheet)?.direct ?? [])]).toEqual(["i:l/out"]);
+    // The producer reads `gain`, which reads the includer's `k`, back on the main sheet.
+    expect([...(traced.get(lSheet)?.all ?? [])]).toEqual(["i:l/out", "i:l/gain", "k"]);
+    expect([...(traced.get(mainSheet)?.all ?? [])]).toEqual(["i:l/out", "k"]);
+    expect(traced.get(lSheet)?.edges.get("i:l/gain", "i:l/out")).toBe(false);
+    // The wire carrying `out` is direct; the one carrying `k` is further away.
+    expect([...hops.values()]).toEqual([true, false]);
+    expect(lit(hops)).toEqual([true, false]);
+  });
+
+  test("what uses a node goes on into the sheets that read it", () => {
+    const { sheets: traced, hops } = traceAcross(select("i:l/gain", "uses"), lSheet, links);
+    expect([...(traced.get(lSheet)?.all ?? [])]).toEqual(["i:l/out"]);
+    // The port is the same value as `out`, so `y` is two steps from `gain`.
+    expect([...(traced.get(mainSheet)?.all ?? [])]).toEqual(["i:l/out", "y"]);
+    expect([...(traced.get(mainSheet)?.direct ?? [])]).toEqual(["i:l/out"]);
+    expect(lit(hops)).toEqual([true, false]);
+  });
+
+  test("a selected port's producer reads directly what the port reads", () => {
+    const { sheets: traced } = traceAcross(select("i:l/out", "deps"), mainSheet, links);
+    expect([...(traced.get(lSheet)?.direct ?? [])]).toEqual(["i:l/out", "i:l/gain"]);
+    expect(traced.get(lSheet)?.edges.get("i:l/gain", "i:l/out")).toBe(true);
+  });
+
+  test("a sheet the trace does not reach lights nothing", () => {
+    const { sheets: traced, hops } = traceAcross(select("k", "deps"), mainSheet, links);
+    expect(traced.has(lSheet)).toBe(false);
+    expect(hops.size).toBe(0);
   });
 });

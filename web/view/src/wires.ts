@@ -97,12 +97,12 @@ export function planRoutes(model: ViewModel, layout: Layout): RoutePlan {
   return { routes };
 }
 
-interface Port {
+export interface Port {
   x: number;
   y: number;
 }
 
-interface Anchors {
+export interface Anchors {
   top: Port;
   bottom: Port;
   headLeft: Port;

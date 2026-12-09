@@ -5,7 +5,14 @@
 import { Camera, centredOf, isMode, overviewOf } from "./camera.ts";
 import { changeNote, differs, diffModels, summarize, type ModelDiff } from "./compare.ts";
 import { markChanges } from "./compareMarks.ts";
-import { crossLinks, drawCrossWires, extraLanes, type CrossSheet } from "./cross.ts";
+import {
+  crossLinks,
+  drawCrossWires,
+  extraLanes,
+  lightCrossWires,
+  type CrossLink,
+  type CrossSheet,
+} from "./cross.ts";
 import { button, need, span } from "./dom.ts";
 import { cellRange, editableExpr, planCellEdit, planExprEdit, type EditPlan } from "./editing.ts";
 import { SourceEditor } from "./editor.ts";
@@ -15,21 +22,22 @@ import { FormulaBar } from "./formulaBar.ts";
 import { connectExtension } from "./extension.ts";
 import { mountGitHubBar } from "./githubBar.ts";
 import { GitHubHost } from "./githubHost.ts";
-import { applyPicked, applySelection } from "./highlight.ts";
+import { applyPicked, applySelection, selectedEntries, sharedEntries } from "./highlight.ts";
 import type { Compare, Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
 import { inlaysOf } from "./inlays.ts";
-import { Menu } from "./menu.ts";
+import { Menu, type MenuItem } from "./menu.ts";
 import { guessedFileName, instanceOf, isExternal, type ViewModel, type ViewNode } from "./model.ts";
 import { gapKeys, placeHalo, renderView, RULER_WIDTH } from "./render.ts";
 import { parseRoute } from "./route.ts";
 import { hiddenOf, pick } from "./rows.ts";
-import type { Selection } from "./selection.ts";
+import { traceAcross, type Selection } from "./selection.ts";
 import { sourceMarks, type SourceMarks } from "./sourceMarks.ts";
 import {
   activeSheet,
   adoptModel,
+  spreadReceived,
   createSheet,
   entryNames,
   fileNameOf,
@@ -161,23 +169,53 @@ function showNote(message: string | null, kind: NoteKind = "error"): void {
   formula.note(message, kind);
 }
 
-function highlight(s: Sheet): void {
-  applySelection(s, diffOf(s));
+/** The wires between the sheets, as last drawn. */
+let links: CrossLink[] = [];
+
+/** Light the selection on every sheet its trace reaches, and on the wires between them. */
+function highlight(): void {
+  if (!ws) return;
+  const selected = ws.sheets.find((s) => s.selection !== null);
+  const selection = selected?.selection ?? null;
+  const traced =
+    selected && selection ? traceAcross<CrossSheet, CrossLink>(selection, selected, links) : null;
+  const axesOf = (sheet: CrossSheet, id: string): readonly string[] =>
+    sheet.model.nodes.find((n) => n.id === id)?.axes ?? [];
+  const entries = selection
+    ? sharedEntries(
+        selectedEntries(
+          selection,
+          selected?.model.nodes.find((n) => n.id === selection.id),
+        ),
+        [...(traced?.hops.keys() ?? [])].map(
+          (link) => [axesOf(link.from, link.fromId), axesOf(link.to, link.toId)] as const,
+        ),
+      )
+    : new Map<string, string>();
+  for (const s of ws.sheets) {
+    const trace = traced?.sheets.get(s);
+    applySelection(
+      s,
+      diffOf(s),
+      selection && trace ? { selection, entries, trace, own: s === selected } : null,
+    );
+  }
+  lightCrossWires(crossEl, links, traced?.hops ?? new Map());
   renderFormula();
 }
 
 /** Draw every sheet's wires, then the wires between sheets, and re-apply highlights. */
 function redraw(): void {
   if (!ws) return;
-  const links = crossLinks(ws.sheets);
+  links = crossLinks(ws.sheets);
   const ownLanes = new Map<CrossSheet, Map<number, number>>();
   for (const s of ws.sheets) {
     ownLanes.set(s, drawWires(s.wiresEl, s.viewEl, s.layout, s.plan, extraLanes(links, s)));
     placeHalo(s.viewEl);
-    highlight(s);
     applyPicked(s);
   }
   drawCrossWires(crossEl, panesEl, links, ownLanes);
+  highlight();
 }
 
 /** Horizontal room for the main sheet's zones: the canvas minus ruler, paddings, and the gutter. */
@@ -410,13 +448,10 @@ function revealGap(s: Sheet, gap: HTMLElement): void {
 function select(s: Sheet, selection: Selection | null): void {
   if (!ws) return;
   for (const other of ws.sheets) {
-    if (other !== s && other.selection !== null) {
-      other.selection = null;
-      highlight(other);
-    }
+    if (other !== s) other.selection = null;
   }
   s.selection = selection;
-  highlight(s);
+  highlight();
   syncEditorSelection();
 }
 
@@ -680,13 +715,41 @@ function rowMenu(s: Sheet, label: HTMLElement, event: MouseEvent): void {
  * beside` opens what the sheet `s` reads the node from as a pane: the include
  * instance with its arguments, or the imported module.
  */
+/**
+ * The value the param `id` receives, while the two are stacked or the reader
+ * spread them out: the param's box offers that value's menu too.
+ */
+function receivedOf(s: Sheet, id: string | undefined): ViewNode | null {
+  const param = s.model.nodes.find((n) => n.id === id);
+  const received = s.model.nodes.find((n) => n.id === param?.receives);
+  if (!received) return null;
+  return s.layout.standIns.has(received.id) || s.spread.has(received.id) ? received : null;
+}
+
+/** Spread a received value out beside its param, or stack it behind it again. */
+function spread(s: Sheet, id: string, out: boolean): void {
+  spreadReceived(s, id, out);
+  render();
+}
+
 function externalMenu(w: Workspace, s: Sheet, node: ViewNode, event: MouseEvent): void {
   const key = readTarget(s.key, node);
   const file = fileNameOfModule(node.module);
   const instance = instanceOf(node);
   const name = instance?.name ?? file;
   const pinned = key === null ? undefined : w.sheets.find((other) => sameTarget(other.key, key));
+  // A value a param receives is behind that param, or spread out beside it.
+  const behind = s.model.nodes.find((n) => n.id === s.layout.standIns.get(node.id));
+  const beside = s.spread.has(node.id)
+    ? s.model.nodes.find((n) => n.receives === node.id)
+    : undefined;
+  const stacking: MenuItem[] = behind
+    ? [{ label: `Spread out from behind ${behind.name}`, run: () => spread(s, node.id, true) }]
+    : beside
+      ? [{ label: `Stack behind ${beside.name}`, run: () => spread(s, node.id, false) }]
+      : [];
   menu.open(event.clientX, event.clientY, [
+    ...stacking,
     {
       label: `Open ${file}`,
       disabled: !known(node.module) && !host.modules.includes(node.module),
@@ -720,8 +783,12 @@ panesEl.addEventListener("contextmenu", (event) => {
     rowMenu(s, label, event);
     return;
   }
-  const head = target.closest<HTMLElement>(".col-head.kind-external");
-  const node = head?.dataset.node ? s.model.nodes.find((n) => n.id === head.dataset.node) : null;
+  // An external by its head, the value behind a param anywhere on its edge,
+  // or the param in front of one.
+  const own = target.closest<HTMLElement>(".col-head.kind-external, .col.back")?.dataset.node;
+  const node =
+    (own ? s.model.nodes.find((n) => n.id === own) : null) ??
+    receivedOf(s, target.closest<HTMLElement>(".col")?.dataset.node);
   if (!node) return;
   event.preventDefault();
   externalMenu(ws, s, node, event);
@@ -738,6 +805,8 @@ panesEl.addEventListener("dblclick", (event) => {
     startCellEdit(s, cell);
     return;
   }
+  // The value behind a param has nothing to fold; its menu spreads it out.
+  if (target.closest(".col.back")) return;
   const head = target.closest<HTMLElement>(".col:not(.folded) .col-head");
   const id = head?.dataset.node;
   if (!id) return;
