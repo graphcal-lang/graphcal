@@ -14,6 +14,8 @@ import {
   roundedPath,
   scalarTierCount,
   scaleOf,
+  type Anchors,
+  type Port,
 } from "./wires.ts";
 
 export interface CrossSheet {
@@ -31,7 +33,12 @@ export interface CrossLink {
   to: CrossSheet;
   /** The consumer's port: the external's column. */
   toSelector: string;
-  toSide: "top" | "bottom";
+  /**
+   * Where the wire enters the port. `behind` is for a no-axis value drawn
+   * behind its param: the bottom of the strip it shows left of the param,
+   * as the param covers the middle of its bottom edge.
+   */
+  toSide: "top" | "bottom" | "behind";
   /** The consumer channel the wire runs through. */
   channel: number;
   fromId: string;
@@ -74,7 +81,9 @@ export function crossLinks(sheets: CrossSheet[]): CrossLink[] {
     for (const node of to.model.nodes) {
       if (!isExternal(node)) continue;
       const found = producerOf(sheets, to, node);
-      const column = to.layout.columns.get(node.id);
+      // A value a param receives is drawn behind that param, in its place.
+      const standIn = to.layout.standIns.get(node.id);
+      const column = to.layout.columns.get(standIn ?? node.id);
       if (!found || !column || !found.from.layout.columns.has(found.producer.id)) continue;
       const { from, producer } = found;
       const onTop = to.layout.bands[column.bandIndex]?.axis !== null;
@@ -83,7 +92,7 @@ export function crossLinks(sheets: CrossSheet[]): CrossLink[] {
         fromSelector: `.col[data-node="${producer.id}"]`,
         to,
         toSelector: `.col[data-node="${node.id}"]`,
-        toSide: onTop ? "top" : "bottom",
+        toSide: onTop ? "top" : standIn === undefined ? "bottom" : "behind",
         channel: onTop ? column.bandIndex : tiers,
         fromId: producer.id,
         toId: node.id,
@@ -104,6 +113,22 @@ export function extraLanes(links: CrossLink[], sheet: CrossSheet): Map<number, n
 
 const GUTTER_PAD = 10;
 
+/** The bottom of the strip a value behind its param shows left of that param. */
+function behindOf(
+  view: HTMLElement,
+  selector: string,
+  anchors: Anchors,
+  origin: DOMRect,
+  k: number,
+): Port {
+  const front = view
+    .querySelector<HTMLElement>(selector)
+    ?.parentElement?.querySelector<HTMLElement>(":scope > .col:not(.back)");
+  if (!front) return anchors.bottom;
+  const frontLeft = (front.getBoundingClientRect().left - origin.left) / k;
+  return { x: (anchors.headLeft.x + frontLeft) / 2, y: anchors.bottom.y };
+}
+
 /**
  * Draw the cross wires on the stage-level svg. `ownLanes` is what each sheet's
  * own wires took per channel (returned by drawWires); cross wires take the
@@ -119,13 +144,13 @@ export function drawCrossWires(
   svg.setAttribute("width", String(stage.scrollWidth));
   svg.setAttribute("height", String(stage.scrollHeight));
   const defs = document.createElementNS(SVG_NS, "defs");
-  defs.append(marker("cross-arrow", "arrow-idle"));
+  defs.append(marker("cross-arrow", "arrow-idle"), marker("cross-arrow-lit", "arrow-lit"));
   svg.append(defs);
   const origin = stage.getBoundingClientRect();
   const k = scaleOf(stage, origin);
   const laneUsed = new Map<CrossSheet, Map<number, number>>();
   const gutterUsed = new Map<CrossSheet, number>();
-  for (const link of links) {
+  for (const [index, link] of links.entries()) {
     const a = anchorsOf(link.from.viewEl, link.fromSelector, origin, k);
     const b = anchorsOf(link.to.viewEl, link.toSelector, origin, k);
     const channel = link.to.viewEl.querySelector<HTMLElement>(
@@ -142,7 +167,10 @@ export function drawCrossWires(
     const paneRight = (link.from.paneEl.getBoundingClientRect().right - origin.left) / k;
     const gx = paneRight + GUTTER_PAD + gutter * LANE_GAP;
     const start = a.headRight;
-    const end = b[link.toSide];
+    const end =
+      link.toSide === "behind"
+        ? behindOf(link.to.viewEl, link.toSelector, b, origin, k)
+        : b[link.toSide];
     const points = [start, { x: gx, y: start.y }, { x: gx, y }, { x: end.x, y }, end];
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", roundedPath(points, 6));
@@ -150,11 +178,30 @@ export function drawCrossWires(
     path.setAttribute("marker-end", "url(#cross-arrow)");
     path.dataset.from = link.fromId;
     path.dataset.to = link.toId;
+    path.dataset.link = String(index);
     const dot = document.createElementNS(SVG_NS, "circle");
     dot.setAttribute("cx", String(start.x));
     dot.setAttribute("cy", String(start.y));
     dot.setAttribute("r", "2.5");
     dot.setAttribute("class", "wire-dot");
+    dot.dataset.link = String(index);
     svg.append(path, dot);
+  }
+}
+
+/** Light the drawn cross wires a trace runs along; `lit` flags the direct ones. */
+export function lightCrossWires(
+  svg: SVGSVGElement,
+  links: readonly CrossLink[],
+  lit: ReadonlyMap<CrossLink, boolean>,
+): void {
+  for (const w of svg.querySelectorAll<SVGElement>(".wire, .wire-dot")) {
+    const link = links[Number(w.dataset.link)];
+    const direct = link && lit.get(link);
+    w.classList.toggle("lit", direct !== undefined);
+    w.classList.toggle("direct", direct === true);
+    if (w.classList.contains("wire")) {
+      w.setAttribute("marker-end", `url(#cross-arrow${direct === undefined ? "" : "-lit"})`);
+    }
   }
 }

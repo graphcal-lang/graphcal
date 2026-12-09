@@ -7,7 +7,7 @@ import { markChangedWires } from "./compareMarks.ts";
 import type { ModelDiff } from "./compare.ts";
 import type { ViewNode } from "./model.ts";
 import type { Sheet } from "./sheet.ts";
-import { trace } from "./selection.ts";
+import type { Selection, Trace } from "./selection.ts";
 
 /**
  * The entry keys per axis of a cell of `node`: its row, its column and where
@@ -56,6 +56,32 @@ export function relatesTo(
   );
 }
 
+/**
+ * The selected entries, also under the other ids of their axes. An external
+ * and the node that produces it are one value, so their axes pair up in
+ * order; an include that binds an index gives the two an id each.
+ */
+export function sharedEntries<Keys>(
+  entries: ReadonlyMap<string, Keys>,
+  pairs: readonly (readonly [readonly string[], readonly string[]])[],
+): Map<string, Keys> {
+  const shared = new Map(entries);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [left, right] of pairs) {
+      for (let i = 0; i < Math.min(left.length, right.length); i++) {
+        const [a, b] = [left[i] as string, right[i] as string];
+        const key = shared.get(a) ?? shared.get(b);
+        if (key === undefined || (shared.has(a) && shared.has(b))) continue;
+        shared.set(a, key);
+        shared.set(b, key);
+        changed = true;
+      }
+    }
+  }
+  return shared;
+}
+
 function clearHighlights(s: Sheet): void {
   for (const n of s.viewEl.querySelectorAll<HTMLElement>(
     ".sel, .rel-direct, .rel-all, .row-sel, .rel-cell",
@@ -68,26 +94,31 @@ function clearHighlights(s: Sheet): void {
   }
 }
 
-/** Light the sheet's selection and its trace; `diff` lights the changed wires under it. */
-export function applySelection(s: Sheet, diff: ModelDiff | null): void {
+/** What a sheet lights of the selection: its own, or another sheet's that reaches it. */
+export interface SheetTrace {
+  selection: Selection;
+  /** The selected cell's entry keys per axis of the selected node (see `cellEntries`). */
+  entries: ReadonlyMap<string, ReadonlySet<string>>;
+  trace: Trace;
+  /** Whether the selected node is on this sheet. */
+  own: boolean;
+}
+
+/** Light the selection and its trace on the sheet; `diff` lights the changed wires under it. */
+export function applySelection(s: Sheet, diff: ModelDiff | null, lit: SheetTrace | null): void {
   clearHighlights(s);
   if (diff) markChangedWires(s.wiresEl, diff);
-  const { selection, model, layout, viewEl, wiresEl } = s;
-  if (!selection) return;
+  if (!lit) return;
+  const { layout, viewEl, wiresEl } = s;
+  const { selection, entries, trace: result, own } = lit;
 
-  const result = trace(selection, model, layout);
-  const entries = cellEntries(
-    model.nodes.find((n) => n.id === selection.id),
-    layout.columns.get(selection.id)?.arrangement ?? null,
-    selection.row,
-    selection.sub,
-  );
   const mark = (id: string, cls: string): void => {
     const column = layout.columns.get(id);
     const col = viewEl.querySelector<HTMLElement>(`.col[data-node="${id}"]`);
-    if (!col || !column) return;
+    if (!col) return;
     col.classList.add(cls);
-    if (id === selection.id) return;
+    // A value behind its param has no column, and no cells to relate.
+    if (!column || (own && id === selection.id)) return;
     for (const cell of col.querySelectorAll<HTMLElement>(".cell")) {
       const own = cellEntries(
         column.node,
@@ -100,9 +131,9 @@ export function applySelection(s: Sheet, diff: ModelDiff | null): void {
       }
     }
   };
-  mark(selection.id, "sel");
+  if (own) mark(selection.id, "sel");
   for (const id of result.all) mark(id, result.direct.has(id) ? "rel-direct" : "rel-all");
-  if (selection.row !== null) {
+  if (own && selection.row !== null) {
     const band = viewEl.querySelector(
       `.band[data-band="${layout.columns.get(selection.id)?.bandIndex}"]`,
     );

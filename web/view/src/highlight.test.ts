@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { cellEntries, relatesTo } from "./highlight.ts";
+import { cellEntries, relatesTo, sharedEntries } from "./highlight.ts";
 import { viewNode } from "./testModels.ts";
 
 describe("related cells", () => {
@@ -51,5 +51,37 @@ describe("related cells", () => {
     expect(relates("#0", "#1")).toBe(true);
     expect(relates("#1", "#0")).toBe(true);
     expect(relates("#1", "#1")).toBe(false);
+  });
+});
+
+describe("entries shared across sheets", () => {
+  // An include binds the library's `I` to the root's: the port on the root
+  // sheet has the library's id, its producer on the instance's sheet the root's.
+  const entries = new Map([["lib/I", new Set(["a"])]]);
+
+  test("the producer's axis takes the port's selected entry", () => {
+    const shared = sharedEntries(entries, [[["root/I"], ["lib/I"]]]);
+    expect([...shared]).toEqual([
+      ["lib/I", new Set(["a"])],
+      ["root/I", new Set(["a"])],
+    ]);
+    expect(relatesTo(shared, ["root/I"], () => new Set(["a"]))).toBe(true);
+    expect(relatesTo(shared, ["root/I"], () => new Set(["b"]))).toBe(false);
+  });
+
+  test("axes pair up in order, and through a chain of sheets", () => {
+    const shared = sharedEntries(new Map([["x", "a"]]), [
+      [
+        ["z", "p"],
+        ["y", "q"],
+      ],
+      [["y"], ["x"]],
+    ]);
+    expect(shared.get("z")).toBe("a");
+    expect(shared.has("p")).toBe(false);
+  });
+
+  test("axes with the same id on both sheets change nothing", () => {
+    expect([...sharedEntries(entries, [[["lib/I"], ["lib/I"]]])]).toEqual([...entries]);
   });
 });

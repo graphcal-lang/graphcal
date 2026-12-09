@@ -38,6 +38,8 @@ export interface Sheet {
   folded: Set<string>;
   /** The tables whose axes the reader rearranged, by node id (see arrange.ts). */
   arranged: Map<string, Arrangement>;
+  /** Received values the reader spread out from behind their params, by id. */
+  spread: Set<string>;
   /** Hidden row labels per axis. */
   hidden: Hidden;
   /** Row labels picked in a ruler (the subject of the context menu). */
@@ -73,8 +75,12 @@ export function fileNameOf(model: ViewModel): string {
 }
 
 /** The layout a model starts from, before it is fitted to a width. */
-export function baseLayoutOf(model: ViewModel, arranged: Arranged = new Map()): Layout {
-  return orderByBarycenter(computeLayout(model, arranged), model);
+export function baseLayoutOf(
+  model: ViewModel,
+  spread: ReadonlySet<string> = new Set(),
+  arranged: Arranged = new Map(),
+): Layout {
+  return orderByBarycenter(computeLayout(model, spread, arranged), model);
 }
 
 export function createSheet(
@@ -82,7 +88,7 @@ export function createSheet(
   model: ViewModel,
   arranged: Map<string, Arrangement> = new Map(),
 ): Sheet {
-  const base = baseLayoutOf(model, arranged);
+  const base = baseLayoutOf(model, new Set(), arranged);
   const paneEl = document.createElement("section");
   paneEl.className = "pane";
   const headEl = document.createElement("header");
@@ -101,6 +107,7 @@ export function createSheet(
     plan: planRoutes(model, base),
     folded: new Set(),
     arranged,
+    spread: new Set(),
     hidden: new Map(),
     picked: null,
     selection: null,
@@ -130,7 +137,7 @@ export function adoptModel(sheet: Sheet, model: ViewModel): void {
   const selection = sheet.selection;
   const was = selection === null ? null : (sheet.base.columns.get(selection.id) ?? null);
   sheet.model = model;
-  sheet.base = baseLayoutOf(model, sheet.arranged);
+  sheet.base = baseLayoutOf(model, sheet.spread, sheet.arranged);
   if (selection === null || was === null) return;
   const now = sheet.base.columns.get(selection.id) ?? null;
   const moved =
@@ -145,8 +152,15 @@ export function adoptModel(sheet: Sheet, model: ViewModel): void {
 /** Lay a table's axes out as `arrangement`; a selected cell of it is no longer where it was. */
 export function arrange(sheet: Sheet, id: string, arrangement: Arrangement): void {
   sheet.arranged.set(id, arrangement);
-  sheet.base = baseLayoutOf(sheet.model, sheet.arranged);
+  sheet.base = baseLayoutOf(sheet.model, sheet.spread, sheet.arranged);
   if (sheet.selection?.id === id) sheet.selection = { ...sheet.selection, row: null, sub: null };
+}
+
+/** Spread a received value out beside its param (`out`), or put it back behind it. */
+export function spreadReceived(sheet: Sheet, id: string, out: boolean): void {
+  if (out) sheet.spread.add(id);
+  else sheet.spread.delete(id);
+  sheet.base = baseLayoutOf(sheet.model, sheet.spread, sheet.arranged);
 }
 
 export function renderOptions(s: Sheet): RenderOptions {
@@ -214,6 +228,18 @@ export function entryNames(s: Sheet, node: ViewNode, keys: readonly string[]): s
 }
 
 /**
+ * The room a rendered box takes: its own, or, with a value drawn behind it,
+ * from that value's top left corner to its own bottom right.
+ */
+function occupied(col: HTMLElement): BoxSize {
+  const rect = col.getBoundingClientRect();
+  const back = col.parentElement?.querySelector<HTMLElement>(":scope > .col.back");
+  if (!back) return { width: rect.width, height: rect.height };
+  const behind = back.getBoundingClientRect();
+  return { width: rect.right - behind.left, height: rect.bottom - behind.top };
+}
+
+/**
  * Render once to measure boxes and axis-band zones, then pack the no-axis
  * boxes into stacks so everything fits the width. Width left over after a
  * first packing is handed to the zones that had to stack, and they repack.
@@ -224,10 +250,9 @@ export function fit(s: Sheet, available: number): Layout {
   const { folded } = options;
   renderView(viewEl, base, options);
   const sizes = new Map<string, BoxSize>();
-  for (const col of viewEl.querySelectorAll<HTMLElement>(".band-scalar .col")) {
+  for (const col of viewEl.querySelectorAll<HTMLElement>(".band-scalar .col:not(.back)")) {
     if (!col.dataset.node) continue;
-    const rect = col.getBoundingClientRect();
-    sizes.set(col.dataset.node, { width: rect.width, height: rect.height });
+    sizes.set(col.dataset.node, occupied(col));
   }
   const size = (id: string): BoxSize => sizes.get(id) ?? { width: 0, height: 0 };
 
@@ -238,9 +263,9 @@ export function fit(s: Sheet, available: number): Layout {
     for (const zoneEl of viewEl.querySelectorAll<HTMLElement>(
       `.band-axis .zone[data-zone="${zone}"]`,
     )) {
-      const cols = [...zoneEl.querySelectorAll<HTMLElement>(".col")];
+      const cols = [...zoneEl.querySelectorAll<HTMLElement>(".col:not(.back)")];
       const inner =
-        cols.reduce((sum, col) => sum + col.getBoundingClientRect().width, 0) +
+        cols.reduce((sum, col) => sum + occupied(col).width, 0) +
         Math.max(0, cols.length - 1) * BOX_GAP;
       axisWidth = Math.max(axisWidth, inner);
     }
