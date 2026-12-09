@@ -134,4 +134,51 @@ describe("sourceMarks", () => {
     const head = ["// B", "// A", "// B", ...many].join("\n");
     expect(sourceMarks("m.gcl", base, head, null, null).lines).toEqual([2]);
   });
+  /** A table of `FILE` with one cell per line of `text`, keyed by row and column. */
+  function grid(text: string, keysOf: (line: number) => string[] | null): ViewNode {
+    const cells: Cell[] = text.split("\n").flatMap((l, line) => {
+      const keys = keysOf(line);
+      return keys === null
+        ? []
+        : [{ keys, range: { start: { line, character: 0 }, end: { line, character: l.length } } }];
+    });
+    const node = table("g", text, []);
+    return { ...node, axes: ["R", "C"], source: { file: FILE, line: 1, expr_range: null, cells } };
+  }
+
+  test("cells are matched by all their keys, not by the first ones", () => {
+    const keysOf = (line: number): string[] | null =>
+      [["A"], ["A", "x"], ["A", "y"], ["B", "x"]][line] ?? null;
+    const base = "1\n2\n3\n4";
+    const head = "1\n2\n30\n4";
+    const marks = sourceMarks(
+      FILE,
+      base,
+      head,
+      model([grid(base, keysOf)]),
+      model([grid(head, keysOf)]),
+    );
+    expect(marks.lines).toEqual([2]);
+    expect(marks.ranges).toHaveLength(1);
+  });
+
+  test("a large table is compared without going through it for every cell", () => {
+    const rows = 20000;
+    const keysOf = (line: number): string[] | null =>
+      line < rows ? [`r${Math.floor(line / 100)}`, `c${line % 100}`] : null;
+    const base = Array.from({ length: rows }, (_, i) => `${i}`).join("\n");
+    const head = base.replace(/^19999$/m, "changed");
+    const started = performance.now();
+    const marks = sourceMarks(
+      FILE,
+      base,
+      head,
+      model([grid(base, keysOf)]),
+      model([grid(head, keysOf)]),
+    );
+    expect(marks.ranges).toHaveLength(1);
+    expect(marks.lines).toEqual([rows - 1]);
+    // Going through the table for every cell took over a second here.
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });

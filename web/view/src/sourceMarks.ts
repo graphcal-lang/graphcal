@@ -97,9 +97,39 @@ function inFile(node: ViewNode, file: string): boolean {
 }
 
 /** A written cell of a table: its keys and its text on one line. */
-interface WrittenCell {
-  keys: readonly string[];
-  text: string;
+/**
+ * The written cells of a table by their keys, one level per key, so that a
+ * cell is found without going through the others.
+ */
+interface WrittenCells {
+  /** The text of the cell written at exactly the keys leading here. */
+  text: string | null;
+  next: Map<string, WrittenCells>;
+}
+
+function noCells(): WrittenCells {
+  return { text: null, next: new Map() };
+}
+
+/** Record the cell at `keys`; the first one written at a place stays. */
+function addCell(cells: WrittenCells, keys: readonly string[], text: string): void {
+  let at = cells;
+  for (const key of keys) {
+    let child = at.next.get(key);
+    if (!child) at.next.set(key, (child = noCells()));
+    at = child;
+  }
+  at.text ??= text;
+}
+
+/** The text written at exactly `keys`, if a cell is. */
+function cellAt(cells: WrittenCells, keys: readonly string[]): string | null {
+  let at: WrittenCells | undefined = cells;
+  for (const key of keys) {
+    at = at.next.get(key);
+    if (!at) return null;
+  }
+  return at.text;
 }
 
 /** The written cells of the base's nodes in `file`, by node id. */
@@ -107,22 +137,18 @@ function baseCells(
   base: ViewModel,
   lines: readonly string[],
   file: string,
-): Map<string, WrittenCell[]> {
-  const cells = new Map<string, WrittenCell[]>();
+): Map<string, WrittenCells> {
+  const cells = new Map<string, WrittenCells>();
   for (const node of base.nodes) {
     if (!inFile(node, file)) continue;
-    const written: WrittenCell[] = [];
+    const written = noCells();
     for (const cell of node.source?.cells ?? []) {
       const text = textAt(lines, cell.range);
-      if (text !== null) written.push({ keys: cell.keys, text: oneLine(text) });
+      if (text !== null) addCell(written, cell.keys, oneLine(text));
     }
     cells.set(node.id, written);
   }
   return cells;
-}
-
-function sameKeys(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((key, i) => key === b[i]);
 }
 
 /**
@@ -155,8 +181,7 @@ export function sourceMarks(
       for (const cell of node.source?.cells ?? []) {
         const text = textAt(headLines, cell.range);
         if (text === null) continue;
-        const was = written.find((old) => sameKeys(old.keys, cell.keys));
-        if (was !== undefined && was.text === oneLine(text)) continue;
+        if (cellAt(written, cell.keys) === oneLine(text)) continue;
         ranges.push(cell.range);
         // A line paired with another one like it would hide the cell's change.
         for (let line = cell.range.start.line; line <= cell.range.end.line; line += 1) {
