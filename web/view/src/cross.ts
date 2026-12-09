@@ -144,13 +144,13 @@ export function drawCrossWires(
   svg.setAttribute("width", String(stage.scrollWidth));
   svg.setAttribute("height", String(stage.scrollHeight));
   const defs = document.createElementNS(SVG_NS, "defs");
-  defs.append(marker("cross-arrow", "arrow-idle"));
+  defs.append(marker("cross-arrow", "arrow-idle"), marker("cross-arrow-lit", "arrow-lit"));
   svg.append(defs);
   const origin = stage.getBoundingClientRect();
   const k = scaleOf(stage, origin);
   const laneUsed = new Map<CrossSheet, Map<number, number>>();
   const gutterUsed = new Map<CrossSheet, number>();
-  for (const link of links) {
+  for (const [index, link] of links.entries()) {
     const a = anchorsOf(link.from.viewEl, link.fromSelector, origin, k);
     const b = anchorsOf(link.to.viewEl, link.toSelector, origin, k);
     const channel = link.to.viewEl.querySelector<HTMLElement>(
@@ -178,11 +178,30 @@ export function drawCrossWires(
     path.setAttribute("marker-end", "url(#cross-arrow)");
     path.dataset.from = link.fromId;
     path.dataset.to = link.toId;
+    path.dataset.link = String(index);
     const dot = document.createElementNS(SVG_NS, "circle");
     dot.setAttribute("cx", String(start.x));
     dot.setAttribute("cy", String(start.y));
     dot.setAttribute("r", "2.5");
     dot.setAttribute("class", "wire-dot");
+    dot.dataset.link = String(index);
     svg.append(path, dot);
+  }
+}
+
+/** Light the drawn cross wires a trace runs along; `lit` flags the direct ones. */
+export function lightCrossWires(
+  svg: SVGSVGElement,
+  links: readonly CrossLink[],
+  lit: ReadonlyMap<CrossLink, boolean>,
+): void {
+  for (const w of svg.querySelectorAll<SVGElement>(".wire, .wire-dot")) {
+    const link = links[Number(w.dataset.link)];
+    const direct = link && lit.get(link);
+    w.classList.toggle("lit", direct !== undefined);
+    w.classList.toggle("direct", direct === true);
+    if (w.classList.contains("wire")) {
+      w.setAttribute("marker-end", `url(#cross-arrow${direct === undefined ? "" : "-lit"})`);
+    }
   }
 }
