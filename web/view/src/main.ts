@@ -27,7 +27,7 @@ import type { Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
 import { inlaysOf } from "./inlays.ts";
-import { Menu } from "./menu.ts";
+import { Menu, type MenuItem } from "./menu.ts";
 import { guessedFileName, instanceOf, isExternal, type ViewModel, type ViewNode } from "./model.ts";
 import { gapKeys, placeHalo, renderView, RULER_WIDTH } from "./render.ts";
 import { parseRoute } from "./route.ts";
@@ -36,6 +36,7 @@ import { traceAcross, type Selection } from "./selection.ts";
 import {
   activeSheet,
   adoptModel,
+  spreadReceived,
   createSheet,
   entryNames,
   fileNameOf,
@@ -713,13 +714,41 @@ function rowMenu(s: Sheet, label: HTMLElement, event: MouseEvent): void {
  * beside` opens what the sheet `s` reads the node from as a pane: the include
  * instance with its arguments, or the imported module.
  */
+/**
+ * The value the param `id` receives, while the two are stacked or the reader
+ * spread them out: the param's box offers that value's menu too.
+ */
+function receivedOf(s: Sheet, id: string | undefined): ViewNode | null {
+  const param = s.model.nodes.find((n) => n.id === id);
+  const received = s.model.nodes.find((n) => n.id === param?.receives);
+  if (!received) return null;
+  return s.layout.standIns.has(received.id) || s.spread.has(received.id) ? received : null;
+}
+
+/** Spread a received value out beside its param, or stack it behind it again. */
+function spread(s: Sheet, id: string, out: boolean): void {
+  spreadReceived(s, id, out);
+  render();
+}
+
 function externalMenu(w: Workspace, s: Sheet, node: ViewNode, event: MouseEvent): void {
   const key = readTarget(s.key, node);
   const file = fileNameOfModule(node.module);
   const instance = instanceOf(node);
   const name = instance?.name ?? file;
   const pinned = key === null ? undefined : w.sheets.find((other) => sameTarget(other.key, key));
+  // A value a param receives is behind that param, or spread out beside it.
+  const behind = s.model.nodes.find((n) => n.id === s.layout.standIns.get(node.id));
+  const beside = s.spread.has(node.id)
+    ? s.model.nodes.find((n) => n.receives === node.id)
+    : undefined;
+  const stacking: MenuItem[] = behind
+    ? [{ label: `Spread out from behind ${behind.name}`, run: () => spread(s, node.id, true) }]
+    : beside
+      ? [{ label: `Stack behind ${beside.name}`, run: () => spread(s, node.id, false) }]
+      : [];
   menu.open(event.clientX, event.clientY, [
+    ...stacking,
     {
       label: `Open ${file}`,
       disabled: !known(node.module) && !host.modules.includes(node.module),
@@ -753,8 +782,12 @@ panesEl.addEventListener("contextmenu", (event) => {
     rowMenu(s, label, event);
     return;
   }
-  const head = target.closest<HTMLElement>(".col-head.kind-external");
-  const node = head?.dataset.node ? s.model.nodes.find((n) => n.id === head.dataset.node) : null;
+  // An external by its head, the value behind a param anywhere on its edge,
+  // or the param in front of one.
+  const own = target.closest<HTMLElement>(".col-head.kind-external, .col.back")?.dataset.node;
+  const node =
+    (own ? s.model.nodes.find((n) => n.id === own) : null) ??
+    receivedOf(s, target.closest<HTMLElement>(".col")?.dataset.node);
   if (!node) return;
   event.preventDefault();
   externalMenu(ws, s, node, event);
@@ -771,6 +804,8 @@ panesEl.addEventListener("dblclick", (event) => {
     startCellEdit(s, cell);
     return;
   }
+  // The value behind a param has nothing to fold; its menu spreads it out.
+  if (target.closest(".col.back")) return;
   const head = target.closest<HTMLElement>(".col:not(.folded) .col-head");
   const id = head?.dataset.node;
   if (!id) return;

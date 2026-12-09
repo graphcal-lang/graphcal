@@ -14,6 +14,8 @@ import {
   roundedPath,
   scalarTierCount,
   scaleOf,
+  type Anchors,
+  type Port,
 } from "./wires.ts";
 
 export interface CrossSheet {
@@ -31,7 +33,12 @@ export interface CrossLink {
   to: CrossSheet;
   /** The consumer's port: the external's column. */
   toSelector: string;
-  toSide: "top" | "bottom";
+  /**
+   * Where the wire enters the port. `behind` is for a no-axis value drawn
+   * behind its param: the bottom of the strip it shows left of the param,
+   * as the param covers the middle of its bottom edge.
+   */
+  toSide: "top" | "bottom" | "behind";
   /** The consumer channel the wire runs through. */
   channel: number;
   fromId: string;
@@ -74,7 +81,9 @@ export function crossLinks(sheets: CrossSheet[]): CrossLink[] {
     for (const node of to.model.nodes) {
       if (!isExternal(node)) continue;
       const found = producerOf(sheets, to, node);
-      const column = to.layout.columns.get(node.id);
+      // A value a param receives is drawn behind that param, in its place.
+      const standIn = to.layout.standIns.get(node.id);
+      const column = to.layout.columns.get(standIn ?? node.id);
       if (!found || !column || !found.from.layout.columns.has(found.producer.id)) continue;
       const { from, producer } = found;
       const onTop = to.layout.bands[column.bandIndex]?.axis !== null;
@@ -83,7 +92,7 @@ export function crossLinks(sheets: CrossSheet[]): CrossLink[] {
         fromSelector: `.col[data-node="${producer.id}"]`,
         to,
         toSelector: `.col[data-node="${node.id}"]`,
-        toSide: onTop ? "top" : "bottom",
+        toSide: onTop ? "top" : standIn === undefined ? "bottom" : "behind",
         channel: onTop ? column.bandIndex : tiers,
         fromId: producer.id,
         toId: node.id,
@@ -103,6 +112,22 @@ export function extraLanes(links: CrossLink[], sheet: CrossSheet): Map<number, n
 }
 
 const GUTTER_PAD = 10;
+
+/** The bottom of the strip a value behind its param shows left of that param. */
+function behindOf(
+  view: HTMLElement,
+  selector: string,
+  anchors: Anchors,
+  origin: DOMRect,
+  k: number,
+): Port {
+  const front = view
+    .querySelector<HTMLElement>(selector)
+    ?.parentElement?.querySelector<HTMLElement>(":scope > .col:not(.back)");
+  if (!front) return anchors.bottom;
+  const frontLeft = (front.getBoundingClientRect().left - origin.left) / k;
+  return { x: (anchors.headLeft.x + frontLeft) / 2, y: anchors.bottom.y };
+}
 
 /**
  * Draw the cross wires on the stage-level svg. `ownLanes` is what each sheet's
@@ -142,7 +167,10 @@ export function drawCrossWires(
     const paneRight = (link.from.paneEl.getBoundingClientRect().right - origin.left) / k;
     const gx = paneRight + GUTTER_PAD + gutter * LANE_GAP;
     const start = a.headRight;
-    const end = b[link.toSide];
+    const end =
+      link.toSide === "behind"
+        ? behindOf(link.to.viewEl, link.toSelector, b, origin, k)
+        : b[link.toSide];
     const points = [start, { x: gx, y: start.y }, { x: gx, y }, { x: end.x, y }, end];
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", roundedPath(points, 6));

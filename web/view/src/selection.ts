@@ -62,7 +62,10 @@ export function traceAcross<S extends TraceSheet, L extends Hop<S>>(
   };
   const next = (s: S, id: string): string[] =>
     deps
-      ? (nodesOf(s).get(id)?.deps ?? []).filter((d) => s.layout.columns.has(d))
+      ? // A value drawn behind its param is on the sheet too, without a column.
+        (nodesOf(s).get(id)?.deps ?? []).filter(
+          (d) => s.layout.columns.has(d) || s.layout.standIns.has(d),
+        )
       : (s.layout.users.get(id) ?? []);
   const sheets = new Map<S, Trace>();
   const traceOf = (s: S): Trace => {

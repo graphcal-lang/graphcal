@@ -252,9 +252,33 @@ function renderColumn(
   options: RenderOptions,
   axes: ReadonlyMap<string, Axis>,
 ): HTMLElement {
-  if (options.folded.has(column.node.id)) return renderFolded(column, band, options.hidden);
-  if (column.rows.length === 0) return renderBox(column);
-  return renderTable(column, band, options.hidden, axes);
+  const element = options.folded.has(column.node.id)
+    ? renderFolded(column, band, options.hidden)
+    : column.rows.length === 0
+      ? renderBox(column)
+      : renderTable(column, band, options.hidden, axes);
+  return column.received === null ? element : renderStacked(column.received, element);
+}
+
+/**
+ * A param on top of the imported value it receives: both declarations are
+ * there, the value behind and shifted up and left, so its file shows along
+ * its top edge. The param keeps its place, and with it the rows of its band.
+ */
+function renderStacked(received: ViewNode, front: HTMLElement): HTMLElement {
+  const stacked = el("div", "stacked");
+  const back = el("div", "col back");
+  back.dataset.node = received.id;
+  const head = el("div", "col-head kind-external");
+  head.dataset.node = received.id;
+  head.append(el("div", "col-origin", guessedFileName(received.module)));
+  const title = el("div", "col-title");
+  title.append(el("span", "mark", EXTERNAL_MARK), el("span", "name", received.name));
+  head.append(title);
+  back.append(head);
+  setTip(back, `${received.label}: the value this param receives`, "hint");
+  stacked.append(back, front);
+  return stacked;
 }
 
 /**
