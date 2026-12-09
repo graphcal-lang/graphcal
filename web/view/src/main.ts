@@ -880,21 +880,23 @@ new ResizeObserver(() => redraw()).observe(panesEl);
 
 /**
  * What the code pane marks as changed since the base ref. A new file is marked
- * whole; a base that could not be read marks nothing. Cells are told apart
- * only while the sheet's model is of the shown text: its ranges are on that text.
+ * whole; a base that could not be read marks nothing. `shown` is the text the
+ * marks are for. Cells are told apart only while the sheet's model is of that
+ * text, as its ranges are places in it: not while `shown` holds typing the
+ * host's `source` does not have yet, when only lines are marked.
  */
-function changesOf(s: Sheet, file: string, source: Revised): SourceMarks | null {
+function changesOf(s: Sheet, file: string, source: Revised, shown: string): SourceMarks | null {
   const compare = host.compare ?? null;
   if (!compare) return null;
   const original = compare.source(file);
   if (original.kind === "failed") return null;
   const baseText = original.kind === "present" ? original.value : null;
   const base = compare.model(s.model);
-  const current = host.projectedAt(s.model) === source.revision;
+  const current = shown === source.text && host.projectedAt(s.model) === source.revision;
   return sourceMarks(
     file,
     baseText,
-    source.text,
+    shown,
     base.kind === "present" ? base.value : null,
     current ? s.model : null,
   );
@@ -913,7 +915,7 @@ function syncEditor(): void {
     return;
   }
   editor.show(file, source);
-  editor.setChanges(changesOf(s, file, source), source.text);
+  editor.setChanges((shown) => changesOf(s, file, source, shown));
   syncEditorSelection();
 }
 

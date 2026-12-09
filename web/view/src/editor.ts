@@ -268,13 +268,11 @@ export class SourceEditor {
 
   /**
    * Mark what changed since the base of a comparison; null ends the comparison.
-   * The marks are places in `text`. While the document holds typing the host
-   * has not taken yet, it is not that text: the marks shown stay, moved by the
-   * typing, until marks on the document as it is come.
+   * `marksOn` gives the marks of a text: the document's own is asked for, as
+   * it may hold typing the host has not taken yet and marks are places in a text.
    */
-  setChanges(marks: SourceMarks | null, text: string): void {
-    if (marks !== null && this.view.state.doc.toString() !== text) return;
-    this.view.dispatch({ effects: setChanges.of(marks) });
+  setChanges(marksOn: (text: string) => SourceMarks | null): void {
+    this.view.dispatch({ effects: setChanges.of(marksOn(this.view.state.doc.toString())) });
   }
 
   setInlays(inlays: readonly Inlay[]): void {
