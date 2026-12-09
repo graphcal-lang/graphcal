@@ -35,6 +35,32 @@ export function relatesTo(
   return shared.length > 0 && shared.every((axis) => cell(axis) === selected.get(axis));
 }
 
+/**
+ * The selected entries, also under the other ids of their axes. An external
+ * and the node that produces it are one value, so their axes pair up in
+ * order; an include that binds an index gives the two an id each.
+ */
+export function sharedEntries(
+  entries: ReadonlyMap<string, string>,
+  pairs: readonly (readonly [readonly string[], readonly string[]])[],
+): Map<string, string> {
+  const shared = new Map(entries);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [left, right] of pairs) {
+      for (let i = 0; i < Math.min(left.length, right.length); i++) {
+        const [a, b] = [left[i] as string, right[i] as string];
+        const key = shared.get(a) ?? shared.get(b);
+        if (key === undefined || (shared.has(a) && shared.has(b))) continue;
+        shared.set(a, key);
+        shared.set(b, key);
+        changed = true;
+      }
+    }
+  }
+  return shared;
+}
+
 function clearHighlights(s: Sheet): void {
   for (const n of s.viewEl.querySelectorAll<HTMLElement>(
     ".sel, .rel-direct, .rel-all, .row-sel, .rel-cell",

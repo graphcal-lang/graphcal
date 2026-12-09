@@ -22,7 +22,7 @@ import { FormulaBar } from "./formulaBar.ts";
 import { connectExtension } from "./extension.ts";
 import { mountGitHubBar } from "./githubBar.ts";
 import { GitHubHost } from "./githubHost.ts";
-import { applyPicked, applySelection, selectedEntries } from "./highlight.ts";
+import { applyPicked, applySelection, selectedEntries, sharedEntries } from "./highlight.ts";
 import type { Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
@@ -177,10 +177,17 @@ function highlight(): void {
   const selection = selected?.selection ?? null;
   const traced =
     selected && selection ? traceAcross<CrossSheet, CrossLink>(selection, selected, links) : null;
+  const axesOf = (sheet: CrossSheet, id: string): readonly string[] =>
+    sheet.model.nodes.find((n) => n.id === id)?.axes ?? [];
   const entries = selection
-    ? selectedEntries(
-        selection,
-        selected?.model.nodes.find((n) => n.id === selection.id),
+    ? sharedEntries(
+        selectedEntries(
+          selection,
+          selected?.model.nodes.find((n) => n.id === selection.id),
+        ),
+        [...(traced?.hops.keys() ?? [])].map(
+          (link) => [axesOf(link.from, link.fromId), axesOf(link.to, link.toId)] as const,
+        ),
       )
     : new Map<string, string>();
   for (const s of ws.sheets) {
