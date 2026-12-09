@@ -26,8 +26,12 @@ pub(super) fn pad_right_to_width(text: &str, width: usize) -> String {
 /// replaced by a hardline, so a verbatim region uses the output's line
 /// endings rather than keeping its own.
 pub(super) fn text_with_hardlines(text: &str) -> RcDoc<'static> {
+    lines_with_hardlines(split_lines(text))
+}
+
+pub(super) fn lines_with_hardlines<'a>(lines: impl Iterator<Item = &'a str>) -> RcDoc<'static> {
     RcDoc::intersperse(
-        split_lines(text).map(|line| {
+        lines.map(|line| {
             if line.is_empty() {
                 RcDoc::nil()
             } else {
