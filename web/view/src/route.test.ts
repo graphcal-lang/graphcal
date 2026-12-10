@@ -5,6 +5,7 @@ import {
   parseRoute,
   routeFromText,
   sameRef,
+  splitQuery,
   withHead,
   type Route,
 } from "./route.ts";
@@ -84,6 +85,19 @@ describe("parseRoute", () => {
     expect(parseRoute("#o/r/../a.gcl")).toBeNull();
     expect(parseRoute("#o/r//a.gcl")).toBeNull();
     expect(parseRoute("#o/bad repo/a.gcl")).toBeNull();
+  });
+
+  test("a query after the path is not part of the address", () => {
+    expect(parseRoute("#o/r@main/src/a.gcl?t=Life,Case")).toEqual(
+      parseRoute("#o/r@main/src/a.gcl"),
+    );
+    expect(splitQuery("#o/r/a.gcl?t=Life,Case")).toEqual({
+      address: "#o/r/a.gcl",
+      query: "?t=Life,Case",
+    });
+    expect(splitQuery("#o/r/a.gcl")).toEqual({ address: "#o/r/a.gcl", query: "" });
+    // A `?` in a file name is written encoded, so it starts no query.
+    expect(parseRoute("#o/r/what%3F.gcl")?.path).toBe("what?.gcl");
   });
 });
 

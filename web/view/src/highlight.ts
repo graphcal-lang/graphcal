@@ -2,37 +2,58 @@
 // cells, wires), the changes since the base ref, and the rows picked in a
 // ruler. The matching of related cells is pure; the rest puts classes on the
 // rendered sheet.
+import { cellKeys, type Arrangement } from "./arrange.ts";
 import { markChangedWires } from "./compareMarks.ts";
 import type { ModelDiff } from "./compare.ts";
 import type { ViewNode } from "./model.ts";
 import type { Sheet } from "./sheet.ts";
 import type { Selection, Trace } from "./selection.ts";
 
-/** The selected cell's entry key per axis of the selected node. */
-export function selectedEntries(
-  selection: Selection,
+/**
+ * The entry keys per axis of a cell of `node`: its row, its column and where
+ * the table's other axes are held. An axis the table carries twice (a square
+ * matrix) has a key per occurrence. Empty for a head or a scalar.
+ */
+export function cellEntries(
   node: ViewNode | undefined,
-): Map<string, string> {
-  const entries = new Map<string, string>();
-  if (!node) return entries;
-  const [first, second] = node.axes;
-  if (first !== undefined && selection.row !== null) entries.set(first, selection.row);
-  if (second !== undefined && selection.sub !== null) entries.set(second, selection.sub);
+  arrangement: Arrangement | null,
+  row: string | null,
+  sub: string | null,
+): Map<string, Set<string>> {
+  const entries = new Map<string, Set<string>>();
+  if (!node || arrangement === null || row === null) return entries;
+  cellKeys(arrangement, row, sub).forEach((key, i) => {
+    const axis = node.axes[i];
+    // A column axis without a picked column says nothing about it.
+    if (axis === undefined || (i === arrangement.col && sub === null)) return;
+    const keys = entries.get(axis) ?? new Set<string>();
+    keys.add(key);
+    entries.set(axis, keys);
+  });
   return entries;
 }
 
 /**
  * Whether a cell of a related node (its entry key per axis) relates to the
  * selected cell: it agrees on every axis the two nodes share, and they share
- * one (a sum over Component still shares Mode).
+ * one (a sum over Component still shares Mode). On an axis either carries
+ * twice, nothing says which occurrence answers which, so agreeing on any one
+ * is enough: an entry of a vector relates to its row and its column of a
+ * square matrix.
  */
 export function relatesTo(
-  selected: ReadonlyMap<string, string>,
+  selected: ReadonlyMap<string, ReadonlySet<string>>,
   axes: readonly string[],
-  cell: (axis: string) => string | undefined,
+  cell: (axis: string) => ReadonlySet<string> | undefined,
 ): boolean {
   const shared = axes.filter((axis) => selected.has(axis));
-  return shared.length > 0 && shared.every((axis) => cell(axis) === selected.get(axis));
+  return (
+    shared.length > 0 &&
+    shared.every((axis) => {
+      const own = cell(axis);
+      return own !== undefined && [...(selected.get(axis) ?? [])].some((key) => own.has(key));
+    })
+  );
 }
 
 /**
@@ -40,10 +61,10 @@ export function relatesTo(
  * and the node that produces it are one value, so their axes pair up in
  * order; an include that binds an index gives the two an id each.
  */
-export function sharedEntries(
-  entries: ReadonlyMap<string, string>,
+export function sharedEntries<Keys>(
+  entries: ReadonlyMap<string, Keys>,
   pairs: readonly (readonly [readonly string[], readonly string[]])[],
-): Map<string, string> {
+): Map<string, Keys> {
   const shared = new Map(entries);
   for (let changed = true; changed;) {
     changed = false;
@@ -76,8 +97,8 @@ function clearHighlights(s: Sheet): void {
 /** What a sheet lights of the selection: its own, or another sheet's that reaches it. */
 export interface SheetTrace {
   selection: Selection;
-  /** The selected cell's entry key per axis of the selected node. */
-  entries: ReadonlyMap<string, string>;
+  /** The selected cell's entry keys per axis of the selected node (see `cellEntries`). */
+  entries: ReadonlyMap<string, ReadonlySet<string>>;
   trace: Trace;
   /** Whether the selected node is on this sheet. */
   own: boolean;
@@ -98,11 +119,16 @@ export function applySelection(s: Sheet, diff: ModelDiff | null, lit: SheetTrace
     col.classList.add(cls);
     // A value behind its param has no column, and no cells to relate.
     if (!column || (own && id === selection.id)) return;
-    const [first, second] = column.node.axes;
     for (const cell of col.querySelectorAll<HTMLElement>(".cell")) {
-      const keyOf = (axis: string): string | undefined =>
-        axis === first ? cell.dataset.row : axis === second ? cell.dataset.sub : undefined;
-      if (relatesTo(entries, column.node.axes, keyOf)) cell.classList.add("rel-cell");
+      const own = cellEntries(
+        column.node,
+        column.arrangement,
+        cell.dataset.row ?? null,
+        cell.dataset.sub ?? null,
+      );
+      if (relatesTo(entries, column.node.axes, (axis) => own.get(axis))) {
+        cell.classList.add("rel-cell");
+      }
     }
   };
   if (own) mark(selection.id, "sel");

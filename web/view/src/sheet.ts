@@ -3,6 +3,7 @@
 // layout and what the reader did to it (folds, hidden rows, picked rows, the
 // selection); this module creates the sheets' elements, places them in pane
 // columns and fits a sheet's no-axis boxes to a width.
+import { cellKeys, type Arrangement } from "./arrange.ts";
 import { button, span, SVG_NS } from "./dom.ts";
 import type { Mode } from "./camera.ts";
 import {
@@ -13,6 +14,7 @@ import {
   packScalarBand,
   ZONES,
   zoneOf,
+  type Arranged,
   type BoxSize,
   type Layout,
   type Zone,
@@ -34,6 +36,8 @@ export interface Sheet {
   layout: Layout;
   plan: RoutePlan;
   folded: Set<string>;
+  /** The tables whose axes the reader rearranged, by node id (see arrange.ts). */
+  arranged: Map<string, Arrangement>;
   /** Received values the reader spread out from behind their params, by id. */
   spread: Set<string>;
   /** Hidden row labels per axis. */
@@ -71,12 +75,20 @@ export function fileNameOf(model: ViewModel): string {
 }
 
 /** The layout a model starts from, before it is fitted to a width. */
-export function baseLayoutOf(model: ViewModel, spread: ReadonlySet<string> = new Set()): Layout {
-  return orderByBarycenter(computeLayout(model, spread), model);
+export function baseLayoutOf(
+  model: ViewModel,
+  spread: ReadonlySet<string> = new Set(),
+  arranged: Arranged = new Map(),
+): Layout {
+  return orderByBarycenter(computeLayout(model, spread, arranged), model);
 }
 
-export function createSheet(key: ViewTarget, model: ViewModel): Sheet {
-  const base = baseLayoutOf(model);
+export function createSheet(
+  key: ViewTarget,
+  model: ViewModel,
+  arranged: Map<string, Arrangement> = new Map(),
+): Sheet {
+  const base = baseLayoutOf(model, new Set(), arranged);
   const paneEl = document.createElement("section");
   paneEl.className = "pane";
   const headEl = document.createElement("header");
@@ -94,6 +106,7 @@ export function createSheet(key: ViewTarget, model: ViewModel): Sheet {
     layout: base,
     plan: planRoutes(model, base),
     folded: new Set(),
+    arranged,
     spread: new Set(),
     hidden: new Map(),
     picked: null,
@@ -105,17 +118,49 @@ export function createSheet(key: ViewTarget, model: ViewModel): Sheet {
   };
 }
 
-/** Take a fresh model of the sheet's target; the reader's folds and selection stay. */
+/**
+ * Take a fresh model of the sheet's target; the reader's folds, arrangements
+ * and selection stay. An arrangement names its axes by position, so that of a
+ * table whose axes are no longer the same ones is dropped; and where a table
+ * ends up laid out otherwise, a selected cell of it is no longer where it was.
+ */
 export function adoptModel(sheet: Sheet, model: ViewModel): void {
+  const before = new Map(sheet.model.nodes.map((node) => [node.id, node.axes]));
+  for (const node of model.nodes) {
+    const axes = before.get(node.id);
+    const same =
+      axes !== undefined &&
+      axes.length === node.axes.length &&
+      axes.every((axis, i) => axis === node.axes[i]);
+    if (!same) sheet.arranged.delete(node.id);
+  }
+  const selection = sheet.selection;
+  const was = selection === null ? null : (sheet.base.columns.get(selection.id) ?? null);
   sheet.model = model;
-  sheet.base = baseLayoutOf(model, sheet.spread);
+  sheet.base = baseLayoutOf(model, sheet.spread, sheet.arranged);
+  if (selection === null || was === null) return;
+  const now = sheet.base.columns.get(selection.id) ?? null;
+  const moved =
+    now === null ||
+    now.arrangement?.row !== was.arrangement?.row ||
+    now.arrangement?.col !== was.arrangement?.col ||
+    now.node.axes.length !== was.node.axes.length ||
+    now.node.axes.some((axis, i) => axis !== was.node.axes[i]);
+  if (moved) sheet.selection = { ...selection, row: null, sub: null };
+}
+
+/** Lay a table's axes out as `arrangement`; a selected cell of it is no longer where it was. */
+export function arrange(sheet: Sheet, id: string, arrangement: Arrangement): void {
+  sheet.arranged.set(id, arrangement);
+  sheet.base = baseLayoutOf(sheet.model, sheet.spread, sheet.arranged);
+  if (sheet.selection?.id === id) sheet.selection = { ...sheet.selection, row: null, sub: null };
 }
 
 /** Spread a received value out beside its param (`out`), or put it back behind it. */
 export function spreadReceived(sheet: Sheet, id: string, out: boolean): void {
   if (out) sheet.spread.add(id);
   else sheet.spread.delete(id);
-  sheet.base = baseLayoutOf(sheet.model, sheet.spread);
+  sheet.base = baseLayoutOf(sheet.model, sheet.spread, sheet.arranged);
 }
 
 export function renderOptions(s: Sheet): RenderOptions {
@@ -162,14 +207,19 @@ export function placePanes(panesEl: HTMLElement, w: Workspace): void {
   for (const sheet of w.sheets) renderPaneHead(w, sheet);
 }
 
+/** The entry keys of a cell of the sheet, one per axis of its node; empty for a head or a scalar. */
+export function keysOfCell(s: Sheet, id: string, row: string | null, sub: string | null): string[] {
+  const arrangement = s.layout.columns.get(id)?.arrangement ?? null;
+  return arrangement === null || row === null ? [] : cellKeys(arrangement, row, sub);
+}
+
 /** The selected node and the entry keys of the selected cell, one per axis. */
 export function selected(s: Sheet): { node: ViewNode; keys: string[] } | null {
   const { selection, model } = s;
   if (!selection) return null;
   const node = model.nodes.find((n) => n.id === selection.id);
   if (!node) return null;
-  const keys = [selection.row, selection.sub].filter((x): x is string => x !== null);
-  return { node, keys };
+  return { node, keys: keysOfCell(s, selection.id, selection.row, selection.sub) };
 }
 
 /** What a reader sees for the entry keys of a cell of `node`, one per axis. */

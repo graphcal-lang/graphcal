@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vite-plus/test";
-import { changeNote, differs, diffModels, previousValue, summarize } from "./compare.ts";
+import {
+  changedEntries,
+  changeNote,
+  differs,
+  diffModels,
+  previousValue,
+  summarize,
+} from "./compare.ts";
 import type { Value, ViewModel, ViewNode } from "./model.ts";
 
 function node(
@@ -138,6 +145,55 @@ describe("diffModels", () => {
     expect(previousValue(change, after.value, ["x"])).toBeUndefined();
     expect(previousValue(change, after.value, ["y"])).toEqual(q("2"));
     expect(previousValue({ kind: "added" }, after.value, ["y"])).toBeUndefined();
+  });
+
+  test("changedEntries names, per axis, the entries under which a cell changed", () => {
+    const table = (cells: Record<string, Record<string, string>>): Value => ({
+      kind: "indexed",
+      display: "[M, L]",
+      index: "M",
+      entries: Object.entries(cells).map(([key, row]) => ({
+        key,
+        value: {
+          kind: "indexed",
+          display: "[L]",
+          index: "L",
+          entries: Object.entries(row).map(([k, d]) => ({ key: k, value: q(d) })),
+        },
+      })),
+    });
+    const axes = { axes: ["M", "L"] };
+    const before = node(
+      "t",
+      "table",
+      table({ a: { bol: "1", eol: "2" }, b: { bol: "3", eol: "4" } }),
+      axes,
+    );
+    const after = node(
+      "t",
+      "table",
+      table({ a: { bol: "1", eol: "2" }, b: { bol: "3", eol: "9" } }),
+      axes,
+    );
+    const change = diffModels(model([before]), model([after])).nodes.get("t");
+    expect(changedEntries(change, after.value, 2)).toEqual([new Set(["b"]), new Set(["eol"])]);
+    // Asked again, the same answer comes back without another walk.
+    expect(changedEntries(change, after.value, 2)).toBe(changedEntries(change, after.value, 2));
+    expect(changedEntries(undefined, after.value, 2)).toEqual([new Set(), new Set()]);
+    expect(changedEntries(change, after.value, 0)).toEqual([]);
+
+    // A row the base does not have changed in every cell of it; one the head lost is not held.
+    const grown = node(
+      "t",
+      "table",
+      table({ a: { bol: "1", eol: "2" }, c: { bol: "5", eol: "6" } }),
+      axes,
+    );
+    const growth = diffModels(model([before]), model([grown])).nodes.get("t");
+    expect(changedEntries(growth, grown.value, 2)).toEqual([
+      new Set(["c"]),
+      new Set(["bol", "eol"]),
+    ]);
   });
 });
 

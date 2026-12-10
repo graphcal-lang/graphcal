@@ -2,7 +2,6 @@
 // each declaring line of the shown file. Pure.
 import { axisName, entryName, type Axis } from "./layout.ts";
 import type { ViewModel } from "./model.ts";
-import type { Selection } from "./selection.ts";
 import { displayAt } from "./values.ts";
 
 /** A value shown at the end of a line: the line is 1-based, as the model counts. */
@@ -20,7 +19,8 @@ export interface Inlay {
 export function inlaysOf(
   model: ViewModel,
   axes: ReadonlyMap<string, Axis>,
-  selection: Selection | null,
+  /** The selected node and the entry keys of its selected cell, one per axis (none for a head). */
+  selection: { id: string; keys: readonly string[] } | null,
 ): Inlay[] {
   const file = model.module.file;
   const inlays: Inlay[] = [];
@@ -32,9 +32,7 @@ export function inlaysOf(
       text = `= ${displayAt(node, [])}`;
     } else {
       const names = `[${node.axes.map((axis) => axisName(axes, axis)).join(", ")}]`;
-      const keys = picked
-        ? [selection.row, selection.sub].filter((x): x is string => x !== null)
-        : [];
+      const keys = picked ? selection.keys : [];
       const entries = keys.map((key, i) => entryName(axes, node.axes[i] ?? "", key));
       text =
         keys.length > 0 ? `${names} · ${entries.join(", ")} = ${displayAt(node, keys)}` : names;

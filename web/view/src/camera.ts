@@ -67,6 +67,30 @@ export function centredOf(canvas: Size, content: Size): CameraState {
  * it overflows and is panned). overview: everything open, the whole stage
  * scaled down to fit.
  */
+/** A box on the screen: an element's bounding rectangle. */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * How far to pan so `target` lies inside `view` with `margin` to spare; zero
+ * on an axis where it already does. A target larger than the view shows its
+ * top left.
+ */
+export function panInto(view: Box, target: Box, margin: number): { dx: number; dy: number } {
+  const along = (lo: number, hi: number, from: number, to: number): number => {
+    if (from < lo + margin || to - from > hi - lo - 2 * margin) return lo + margin - from;
+    return to > hi - margin ? hi - margin - to : 0;
+  };
+  return {
+    dx: along(view.left, view.right, target.left, target.right),
+    dy: along(view.top, view.bottom, target.top, target.bottom),
+  };
+}
+
 export type Mode = "fit" | "overview";
 
 export function isMode(value: string | undefined): value is Mode {
@@ -120,6 +144,12 @@ export class Camera {
 
   reset(): void {
     this.set({ x: 0, y: 0, scale: 1 });
+  }
+
+  /** Pan the stage by canvas pixels: the mode gives way, as for a drag. */
+  panBy(dx: number, dy: number): void {
+    if (dx === 0 && dy === 0) return;
+    this.moved({ ...this.state, x: this.state.x + dx, y: this.state.y + dy });
   }
 
   /** A mode was applied: its button is active, the percent is not. */

@@ -106,6 +106,72 @@ export function previousValue(
   return sameValue(before, valueAt(value, labels)) ? undefined : before;
 }
 
+type Indexed = Extract<Value, { kind: "indexed" }>;
+
+function indexed(value: Value | null): Indexed | null {
+  return value?.kind === "indexed" ? value : null;
+}
+
+/** Whether two cells hold the same value; most that differ show it in what they display. */
+function sameCell(a: Value | null, b: Value | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.kind === b.kind && a.display === b.display && sameValue(a, b);
+}
+
+function walkChanged(
+  before: Value | null,
+  after: Value | null,
+  path: string[],
+  changed: Set<string>[],
+): void {
+  const [was, now] = [indexed(before), indexed(after)];
+  if (path.length === changed.length || (was === null && now === null)) {
+    if (!sameCell(before, after)) path.forEach((key, i) => changed[i]?.add(key));
+    return;
+  }
+  // The entries a reader can hold are the head's; a table new to this depth has only the base's.
+  const old = new Map(was?.entries.map((entry) => [entry.key, entry.value]));
+  for (const entry of (now ?? was)?.entries ?? []) {
+    const [a, b] = now === null ? [entry.value, null] : [old.get(entry.key) ?? null, entry.value];
+    // An outermost branch that is the same on both sides holds no changed cell: a
+    // change is mostly in a few of them, and the rest are not entered.
+    if (path.length === 0 && sameValue(a, b)) continue;
+    path.push(entry.key);
+    walkChanged(a, b, path, changed);
+    path.pop();
+  }
+}
+
+const changedOf = new WeakMap<NodeChange, { value: Value | null; changed: Set<string>[] }>();
+
+/**
+ * Per axis of a changed table (by position), the entry keys under which some
+ * cell changed its value: where a held axis hides a change, and at which entry.
+ * `rank` is the number of axes of the node.
+ *
+ * The base and the head are walked together, once: each cell is seen at most
+ * once and equal outermost branches are not entered. The answer is kept per
+ * change, so a redraw or a menu asks for it without walking again.
+ */
+export function changedEntries(
+  change: NodeChange | undefined,
+  value: Value | null,
+  rank: number,
+): readonly ReadonlySet<string>[] {
+  // Nothing to compare cell by cell.
+  if (!change || change.kind === "added" || change.kind === "downstream" || rank === 0) {
+    return Array.from({ length: rank }, () => new Set<string>());
+  }
+  const kept = changedOf.get(change);
+  if (kept !== undefined && kept.value === value && kept.changed.length === rank) {
+    return kept.changed;
+  }
+  const changed = Array.from({ length: rank }, () => new Set<string>());
+  walkChanged(change.before.value, value, [], changed);
+  changedOf.set(change, { value, changed });
+  return changed;
+}
+
 /** What the formula bar says about a changed node's cell at `keys`. */
 export function changeNote(
   change: NodeChange,

@@ -36,6 +36,7 @@ import {
   formatRoute,
   headRef,
   parseRoute,
+  splitQuery,
   sameRef,
   withHead,
   type Route,
@@ -476,9 +477,13 @@ export class GitHubHost implements Host {
     );
   }
 
-  /** Read the same file at another ref: the address changes and the project is read again. */
+  /**
+   * Read the same file at another ref: the address changes and the project is
+   * read again. The file stays, so how its tables are arranged stays with it.
+   */
   switchRef(ref: string): void {
-    location.hash = formatRoute({ ...this.route, at: withHead(this.route.at, ref) });
+    const { query } = splitQuery(location.hash);
+    location.hash = formatRoute({ ...this.route, at: withHead(this.route.at, ref) }) + query;
   }
 
   // ---- shell events ----

@@ -2,8 +2,17 @@
 // and the events that change them. The pieces live in their own modules
 // (camera, sheet, highlight, formula bar, editing, menu, shell); this file
 // wires them together.
-import { Camera, centredOf, isMode, overviewOf } from "./camera.ts";
-import { changeNote, differs, diffModels, summarize, type ModelDiff } from "./compare.ts";
+import { asCol, asRow, hold, roleOf, type Arrangement } from "./arrange.ts";
+import { formatArranged, parseArranged } from "./arrangeQuery.ts";
+import { Camera, centredOf, isMode, overviewOf, panInto } from "./camera.ts";
+import {
+  changedEntries,
+  changeNote,
+  differs,
+  diffModels,
+  summarize,
+  type ModelDiff,
+} from "./compare.ts";
 import { markChanges } from "./compareMarks.ts";
 import {
   crossLinks,
@@ -22,26 +31,29 @@ import { FormulaBar } from "./formulaBar.ts";
 import { connectExtension } from "./extension.ts";
 import { mountGitHubBar } from "./githubBar.ts";
 import { GitHubHost } from "./githubHost.ts";
-import { applyPicked, applySelection, selectedEntries, sharedEntries } from "./highlight.ts";
+import { applyPicked, applySelection, cellEntries, sharedEntries } from "./highlight.ts";
 import type { Compare, Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
 import { inlaysOf } from "./inlays.ts";
 import { Menu, type MenuItem } from "./menu.ts";
 import { guessedFileName, instanceOf, isExternal, type ViewModel, type ViewNode } from "./model.ts";
+import { axesOf, entryName } from "./layout.ts";
 import { gapKeys, placeHalo, renderView, RULER_WIDTH } from "./render.ts";
-import { parseRoute } from "./route.ts";
+import { parseRoute, splitQuery } from "./route.ts";
 import { hiddenOf, pick } from "./rows.ts";
 import { traceAcross, type Selection } from "./selection.ts";
 import { sourceMarks, type SourceMarks } from "./sourceMarks.ts";
 import {
   activeSheet,
   adoptModel,
+  arrange,
   spreadReceived,
   createSheet,
   entryNames,
   fileNameOf,
   fit,
+  keysOfCell,
   mainSheet,
   placePanes,
   renderOptions,
@@ -118,6 +130,18 @@ function sheetOf(target: Element): Sheet | null {
   return ws?.sheets.find((s) => s.paneEl === pane) ?? null;
 }
 
+/** The diff of a head model against the base it was last compared with (null: a new file). */
+const diffs = new WeakMap<ViewModel, { base: ViewModel | null; diff: ModelDiff }>();
+
+/** The changes from `base` to `head`, worked out once for the two: every redraw asks. */
+function diffBetween(base: ViewModel | null, head: ViewModel): ModelDiff {
+  const kept = diffs.get(head);
+  if (kept !== undefined && kept.base === base) return kept.diff;
+  const diff = diffModels(base, head);
+  diffs.set(head, { base, diff });
+  return diff;
+}
+
 /** What changed in a sheet since the base ref, when the address compares two refs and the base is read. */
 function diffOf(s: Sheet): ModelDiff | null {
   const compare = host.compare ?? null;
@@ -125,9 +149,9 @@ function diffOf(s: Sheet): ModelDiff | null {
   const base = compare.model(s.model);
   switch (base.kind) {
     case "absent":
-      return diffModels(null, s.model);
+      return diffBetween(null, s.model);
     case "present":
-      return diffModels(base.value, s.model);
+      return diffBetween(base.value, s.model);
     case "failed":
       // Nothing to compare against: no node is marked rather than every one.
       return null;
@@ -183,15 +207,17 @@ function highlight(): void {
     sheet.model.nodes.find((n) => n.id === id)?.axes ?? [];
   const entries = selection
     ? sharedEntries(
-        selectedEntries(
-          selection,
+        cellEntries(
           selected?.model.nodes.find((n) => n.id === selection.id),
+          selected?.layout.columns.get(selection.id)?.arrangement ?? null,
+          selection.row,
+          selection.sub,
         ),
         [...(traced?.hops.keys() ?? [])].map(
           (link) => [axesOf(link.from, link.fromId), axesOf(link.to, link.toId)] as const,
         ),
       )
-    : new Map<string, string>();
+    : new Map<string, Set<string>>();
   for (const s of ws.sheets) {
     const trace = traced?.sheets.get(s);
     applySelection(
@@ -249,7 +275,7 @@ function render(): void {
     s.plan = planRoutes(s.model, s.layout);
     renderView(s.viewEl, s.layout, renderOptions(s));
     const diff = diffOf(s);
-    if (diff) markChanges(s.viewEl, s.model, diff);
+    if (diff) markChanges(s.viewEl, s.model, s.layout, diff);
   }
   camera.apply();
   redraw();
@@ -347,7 +373,11 @@ function open(trail: string[]): void {
   pendingOpen = null;
   // Panes asked for on the last sheet are not this one's.
   pendingPins.length = 0;
-  ws = { sheets: [createSheet(target, model)], trail, mode: ws?.mode ?? "fit" };
+  ws = {
+    sheets: [createSheet(target, model, arrangedInAddress(module, model))],
+    trail,
+    mode: ws?.mode ?? "fit",
+  };
   placePanes(panesEl, ws);
   renderTrail(ws);
   markEdited();
@@ -356,6 +386,30 @@ function open(trail: string[]): void {
   syncEditor();
   renderExplorer();
   host.shown?.(module);
+}
+
+/**
+ * The arrangements the address carries for `module`'s tables: none unless the
+ * address names that module's file (a sheet opened from the explorer starts
+ * as the source declares it).
+ */
+function arrangedInAddress(module: string, model: ViewModel): Map<string, Arrangement> {
+  if (!webShell) return new Map();
+  const { query } = splitQuery(location.hash);
+  const path = parseRoute(location.hash)?.path ?? null;
+  if (query === "" || path === null || host.pathOf?.(module) !== path) return new Map();
+  return parseArranged(query, model, axesOf(model));
+}
+
+/** Write the main sheet's arrangements into the address, so a link opens the sheet as it is shown. */
+function writeArranged(w: Workspace): void {
+  if (!webShell) return;
+  const main = mainSheet(w);
+  const { address } = splitQuery(location.hash);
+  const path = parseRoute(address)?.path ?? null;
+  if (path === null || host.pathOf?.(main.model.module.id) !== path) return;
+  const query = formatArranged(main.model, main.layout.axes, main.arranged);
+  history.replaceState(null, "", address + query);
 }
 
 /** `power_max.gcl · sheet`, with what changed since the base when comparing. */
@@ -406,8 +460,12 @@ function adoptModels(models: ViewModel[]): void {
     else pendingPins.push(key);
   }
   if (changed) {
+    // An open menu was made from the model before: its choice would land on this one.
+    menu.close();
     render();
     renderFormula();
+    // An arrangement the new model dropped leaves the address too.
+    writeArranged(ws);
   }
   markEdited();
   renderSheetHead();
@@ -444,6 +502,63 @@ function revealGap(s: Sheet, gap: HTMLElement): void {
   render();
 }
 
+/**
+ * Lay a table's axes out anew and keep the table in sight: with another axis
+ * down its rows it moves to that axis's band.
+ */
+function rearrange(s: Sheet, id: string, arrangement: Arrangement): void {
+  if (!ws) return;
+  arrange(s, id, arrangement);
+  render();
+  syncEditorSelection();
+  if (s === mainSheet(ws)) writeArranged(ws);
+  const col = s.viewEl.querySelector<HTMLElement>(`.col[data-node="${CSS.escape(id)}"]`);
+  if (!col) return;
+  const { dx, dy } = panInto(canvasEl.getBoundingClientRect(), col.getBoundingClientRect(), 24);
+  camera.panBy(dx, dy);
+}
+
+/**
+ * The menu of an axis chip: put the axis down the rows or across the columns,
+ * or hold it at one of its entries. Comparing, an entry under which a cell
+ * changed carries the diff's dot.
+ */
+function axisMenu(s: Sheet, chip: HTMLElement): void {
+  const id = chip.dataset.node ?? "";
+  const position = Number(chip.dataset.position);
+  const column = s.layout.columns.get(id);
+  const arrangement = column?.arrangement ?? null;
+  const axis = column?.node.axes[position];
+  if (!column || arrangement === null || axis === undefined) return;
+  const role = roleOf(arrangement, position);
+  const keys = s.layout.axes.get(axis)?.keys ?? [];
+  const changed = changedEntries(
+    diffOf(s)?.nodes.get(id),
+    column.node.value,
+    column.node.axes.length,
+  )[position];
+  const rect = chip.getBoundingClientRect();
+  menu.open(rect.left, rect.bottom + 2, [
+    {
+      label: "↓ rows",
+      checked: role.kind === "row",
+      run: () => rearrange(s, id, asRow(arrangement, position)),
+    },
+    {
+      label: "→ columns",
+      checked: role.kind === "col",
+      run: () => rearrange(s, id, asCol(arrangement, position)),
+    },
+    { separator: true },
+    ...keys.map((key) => ({
+      label: entryName(s.layout.axes, axis, key),
+      checked: role.kind === "held" && role.key === key,
+      changed: changed?.has(key) ?? false,
+      run: () => rearrange(s, id, hold(arrangement, position, key)),
+    })),
+  ]);
+}
+
 /** One selection at a time across sheets. */
 function select(s: Sheet, selection: Selection | null): void {
   if (!ws) return;
@@ -478,6 +593,11 @@ panesEl.addEventListener("click", (event) => {
   const gap = target.closest<HTMLElement>(".row-gap[data-axis]");
   if (gap) {
     revealGap(s, gap);
+    return;
+  }
+  const chip = target.closest<HTMLElement>(".axis-chip");
+  if (chip) {
+    axisMenu(s, chip);
     return;
   }
   if (s.picked) {
@@ -594,7 +714,7 @@ function startCellEdit(s: Sheet, cell: HTMLElement): void {
   select(s, { id: node.id, row, sub, mode: "deps" });
   // A value read from another file is edited in that file, not here.
   // A cell the compiler reports no range for is read-only; the bar shows its expression.
-  const keys = [row, sub].filter((x): x is string => x !== null);
+  const keys = keysOfCell(s, node.id, row, sub);
   const literal = !isExternal(node) && (node.kind === "param" || node.kind === "const");
   if (!literal || cellRange(node, keys) === null || editAt(s, node) === null) {
     startFormulaEdit();
@@ -922,8 +1042,10 @@ function syncEditor(): void {
 function syncEditorSelection(): void {
   if (!editor || !ws) return;
   const s = mainSheet(ws);
-  editor.setInlays(inlaysOf(s.model, s.layout.axes, s.selection));
   const hit = selected(s);
+  editor.setInlays(
+    inlaysOf(s.model, s.layout.axes, hit === null ? null : { id: hit.node.id, keys: hit.keys }),
+  );
   const at = hit?.node.source ?? null;
   editor.markLine(at !== null && at.file === s.model.module.file ? at.line : null);
 }
