@@ -1,1 +1,2 @@
-AGENTS.md
+<!-- rumdl-disable MD041 -->
+@AGENTS.md
