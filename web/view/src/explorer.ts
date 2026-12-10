@@ -119,6 +119,7 @@ export class Explorer {
   private files: readonly string[] = [];
   private selected: string | null = null;
   private changed: ReadonlySet<string> = new Set();
+  private reached: ReadonlySet<string> = new Set();
   /** Directories folded by hand, or never opened; the selected file's are always open. */
   private collapsed = new Set<string>();
   /** Directories the user has opened or closed, which `render` then leaves alone. */
@@ -185,11 +186,14 @@ export class Explorer {
   /**
    * Show `files` as a tree with `selected` marked. Directories start folded
    * except those above the selected file; what the user folds or unfolds stays so.
+   * `changed` files differ in their text from the base; `reached` files are
+   * written the same but their values came out different.
    */
   render(
     files: readonly string[],
     selected: string | null,
     changed: ReadonlySet<string> = new Set(),
+    reached: ReadonlySet<string> = new Set(),
   ): void {
     if (files !== this.files) {
       const rows = fileTree(files);
@@ -200,6 +204,7 @@ export class Explorer {
     this.files = files;
     this.selected = selected;
     this.changed = changed;
+    this.reached = reached;
     if (selected !== null) for (const dir of ancestors(selected)) this.collapsed.delete(dir);
     this.treeEl.replaceChildren();
     for (const row of visibleRows(fileTree(files), this.collapsed)) {
@@ -222,6 +227,10 @@ export class Explorer {
         rowEl.classList.add("changed");
         rowEl.append(el("span", "tree-changed", "●"));
         setTip(rowEl, "differs from the base", "hint");
+      } else if (row.kind === "file" && reached.has(row.path)) {
+        rowEl.classList.add("reached");
+        rowEl.append(el("span", "tree-changed", "○"));
+        setTip(rowEl, "values differ from the base", "hint");
       }
       this.treeEl.append(rowEl);
     }
@@ -229,7 +238,7 @@ export class Explorer {
 
   /** Re-render with what was shown last (after the title or the ref changed). */
   refresh(): void {
-    this.render(this.files, this.selected, this.changed);
+    this.render(this.files, this.selected, this.changed, this.reached);
   }
 
   private toggleMenu(): void {

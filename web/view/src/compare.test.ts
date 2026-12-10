@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { changeNote, diffModels, previousValue, summarize } from "./compare.ts";
+import { changeNote, differs, diffModels, previousValue, summarize } from "./compare.ts";
 import type { Value, ViewModel, ViewNode } from "./model.ts";
 
 function node(
@@ -90,6 +90,16 @@ describe("diffModels", () => {
     ]);
     expect(summarize(diff)).toBe("1 changed · 2 downstream");
     expect(previousValue(diff.nodes.get("ok"), null, [])).toBeUndefined();
+  });
+
+  test("a sheet differs when a value came out different, not when it only reads a change", () => {
+    const before = node("p", "@n::p", q("60"));
+    const base = model([before]);
+    expect(differs(diffModels(base, model([node("p", "@n::p", q("49"))])))).toBe(true);
+    expect(differs(diffModels(base, base))).toBe(false);
+    expect(differs({ nodes: new Map([["p", { kind: "downstream", before }]]), removed: [] })).toBe(
+      false,
+    );
   });
 
   test("a file new at the base has every node added", () => {
