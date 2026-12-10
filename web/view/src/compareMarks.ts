@@ -8,17 +8,23 @@ import { setTip } from "./tip.ts";
 import { displayOf, statusOf, type Status } from "./values.ts";
 
 /**
- * Light the wires between changed nodes in green, the way a selection lights
- * its trace in blue: a change travels down them to the values it altered. A
- * wire the selection lit keeps its blue.
+ * Light the wires between changed nodes, the way a selection lights its trace
+ * in blue: a change travels down them to the values it altered. A wire into
+ * an edited node is green; one into a node the change only reached is the
+ * reach's yellow-green. A wire the selection lit keeps its blue.
  */
 export function markChangedWires(wiresEl: SVGSVGElement, diff: ModelDiff): void {
   for (const w of wiresEl.querySelectorAll<SVGElement>(".wire, .wire-dot")) {
     const { from, to } = w.dataset;
     if (from === undefined || to === undefined) continue;
     if (!diff.nodes.has(from) || !diff.nodes.has(to) || w.classList.contains("lit")) continue;
+    const kind = diff.nodes.get(to)?.kind;
+    const reach = kind === "value" || kind === "downstream";
     w.classList.add("diff");
-    if (w.classList.contains("wire")) w.setAttribute("marker-end", "url(#arrow-diff)");
+    if (reach) w.classList.add("reach");
+    if (w.classList.contains("wire")) {
+      w.setAttribute("marker-end", reach ? "url(#arrow-reach)" : "url(#arrow-diff)");
+    }
   }
 }
 

@@ -5,7 +5,14 @@
 import { asCol, asRow, hold, roleOf, type Arrangement } from "./arrange.ts";
 import { formatArranged, parseArranged } from "./arrangeQuery.ts";
 import { Camera, centredOf, isMode, overviewOf, panInto } from "./camera.ts";
-import { changedEntries, changeNote, diffModels, summarize, type ModelDiff } from "./compare.ts";
+import {
+  changedEntries,
+  changeNote,
+  differs,
+  diffModels,
+  summarize,
+  type ModelDiff,
+} from "./compare.ts";
 import { markChanges } from "./compareMarks.ts";
 import {
   crossLinks,
@@ -25,7 +32,7 @@ import { connectExtension } from "./extension.ts";
 import { mountGitHubBar } from "./githubBar.ts";
 import { GitHubHost } from "./githubHost.ts";
 import { applyPicked, applySelection, cellEntries, sharedEntries } from "./highlight.ts";
-import type { Host, NoteKind } from "./host.ts";
+import type { Compare, Host, NoteKind } from "./host.ts";
 import type { Revised } from "./revisions.ts";
 import { bindInput } from "./inlineInput.ts";
 import { inlaysOf } from "./inlays.ts";
@@ -36,6 +43,7 @@ import { gapKeys, placeHalo, renderView, RULER_WIDTH } from "./render.ts";
 import { parseRoute, splitQuery } from "./route.ts";
 import { hiddenOf, pick } from "./rows.ts";
 import { traceAcross, type Selection } from "./selection.ts";
+import { sourceMarks, type SourceMarks } from "./sourceMarks.ts";
 import {
   activeSheet,
   adoptModel,
@@ -990,6 +998,30 @@ new ResizeObserver(() => redraw()).observe(panesEl);
 
 // ---- the web shell: arrangement, split, explorer, code pane ----
 
+/**
+ * What the code pane marks as changed since the base ref. A new file is marked
+ * whole; a base that could not be read marks nothing. `shown` is the text the
+ * marks are for. Cells are told apart only while the sheet's model is of that
+ * text, as its ranges are places in it: not while `shown` holds typing the
+ * host's `source` does not have yet, when only lines are marked.
+ */
+function changesOf(s: Sheet, file: string, source: Revised, shown: string): SourceMarks | null {
+  const compare = host.compare ?? null;
+  if (!compare) return null;
+  const original = compare.source(file);
+  if (original.kind === "failed") return null;
+  const baseText = original.kind === "present" ? original.value : null;
+  const base = compare.model(s.model);
+  const current = shown === source.text && host.projectedAt(s.model) === source.revision;
+  return sourceMarks(
+    file,
+    baseText,
+    shown,
+    base.kind === "present" ? base.value : null,
+    current ? s.model : null,
+  );
+}
+
 /** The code pane shows the main sheet's file; a node picked in the sheet marks its line. */
 function syncEditor(): void {
   if (!editor || !ws) return;
@@ -1003,11 +1035,7 @@ function syncEditor(): void {
     return;
   }
   editor.show(file, source);
-  const original = host.compare?.source(file);
-  // A new file is all added; a base that could not be read marks nothing.
-  editor.setOriginal(
-    original?.kind === "present" ? original.value : original?.kind === "absent" ? "" : null,
-  );
+  editor.setChanges((shown) => changesOf(s, file, source, shown));
   syncEditorSelection();
 }
 
@@ -1064,6 +1092,29 @@ const explorer = webShell
     })
   : null;
 
+/** Whether a model's values differ from the base's, per comparison: a model is compared once. */
+const reachedMemo = new WeakMap<Compare, WeakMap<ViewModel, boolean>>();
+
+/** The listed files whose values differ from the base though their text does not. */
+function reachedFiles(compare: Compare): Set<string> {
+  let memo = reachedMemo.get(compare);
+  if (!memo) reachedMemo.set(compare, (memo = new WeakMap()));
+  const reached = new Set<string>();
+  for (const module of host.modules) {
+    const model = host.model(moduleTarget(module));
+    if (!model) continue;
+    let differing = memo.get(model);
+    if (differing === undefined) {
+      const base = compare.model(model);
+      differing = base.kind === "present" && differs(diffModels(base.value, model));
+      memo.set(model, differing);
+    }
+    const path = host.pathOf?.(module) ?? model.module.file;
+    if (differing && !compare.changedFiles.has(path)) reached.add(path);
+  }
+  return reached;
+}
+
 function renderExplorer(): void {
   if (!explorer) return;
   const files =
@@ -1073,7 +1124,8 @@ function renderExplorer(): void {
       .filter((f): f is string => f !== undefined);
   const main = ws ? mainSheet(ws).model : null;
   const shown = main ? (host.pathOf?.(main.module.id) ?? main.module.file) : null;
-  explorer.render(files, shown, host.compare?.changedFiles);
+  const compare = host.compare ?? null;
+  explorer.render(files, shown, compare?.changedFiles, compare ? reachedFiles(compare) : undefined);
 }
 
 if (webShell) {

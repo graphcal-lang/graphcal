@@ -69,6 +69,12 @@ export function diffModels(base: ViewModel | null, head: ViewModel): ModelDiff {
   return { nodes, removed: base.nodes.filter((n) => !ids.has(n.id)) };
 }
 
+/** Whether anything in the sheet is new or came out different (reading a change and coming out the same is not). */
+export function differs(diff: ModelDiff): boolean {
+  for (const change of diff.nodes.values()) if (change.kind !== "downstream") return true;
+  return false;
+}
+
 /** `+2 · ~3 · −1 (x)`: the summary for a pane head. */
 export function summarize(diff: ModelDiff): string {
   let added = 0;
