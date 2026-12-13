@@ -75,7 +75,7 @@ jobs:
             fuzz/target
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
 
@@ -90,10 +90,10 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --version "$CARGO_FUZZ_VERSION" --locked
 
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.90.16
         if: matrix.target == 'parser'
         with:
-          tool: cargo-deny@0.22.0
+          tool: cargo-deny@0.22.3
 
       - name: Check generated dictionary
         run: |
