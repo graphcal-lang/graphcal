@@ -45,7 +45,7 @@ graphcal-test-support = { path = "crates/graphcal-test-support" }
 hifitime = "4.2.4"
 indexmap = "2.13.0"
 insta = "1.46.3"
-jiff = "0.2.21"
+jiff = "1.0.0"
 jiff-tzdb = "=0.1.10"
 js-sys = "0.3.104"
 libc = "0.2.189"
