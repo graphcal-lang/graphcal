@@ -625,7 +625,7 @@ fn format_epoch_in_timezone(
     time_zones: &TimeZoneRegistry,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let ts = epoch_to_jiff_timestamp(epoch)?;
-    let zdt = ts.to_zoned(time_zones.get(time_zone_id)?);
+    let zdt = ts.to_zoned_datetime(time_zones.get(time_zone_id)?);
     Ok(zdt.strftime("%Y-%m-%dT%H:%M:%S%:z[%Q]").to_string())
 }
 
