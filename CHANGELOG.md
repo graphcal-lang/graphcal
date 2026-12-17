@@ -4,6 +4,60 @@ Release notes for Graphcal. Each release section becomes the body of its GitHub 
 Add a `## v<version>` section before running the release workflow.
 Earlier releases are listed on [GitHub Releases](https://github.com/graphcal-lang/graphcal/releases).
 
+## v0.0.1-alpha.48
+
+In this release, `graphcal format` gives the same result on every run for a commented declaration inside a `dag`. The web viewer shows tables with three or more axes, marks what changed when it compares two refs, stacks a param on the imported value it receives, and follows a trace into a pinned sheet. `serde_json` is updated for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
+No existing Graphcal source programs need to be modified.
+
+### Formatter
+
+- `graphcal format` no longer adds 4 spaces of indentation on every run to the continuation lines of a declaration inside a `dag` that it prints verbatim because of a comment, such as a `type` with `///` docs on its variants. The output is the same on every run, so `graphcal format --check` passes right after `graphcal format`. Declarations at the top level were not affected. (_#2442_)
+
+  ```graphcal
+  pub dag d {
+      pub type Limit {
+          /// A value.
+          Value(x: Dimensionless),
+          /// Not decided.
+          Tbd,
+      }
+  }
+  ```
+
+### View (Experimental)
+
+- A table with two or more axes has one chip per axis in its head. A chip puts its axis down the rows, across the columns, or holds it at one entry, so the sheet always shows a two-dimensional slice. Before, a table with three or more axes showed only axis names and no values. A table starts as the source declares it, with the third and later axes held at their first entry. In a comparison, a held chip carries a green dot when cells under its other entries changed. On the web, the address records the arrangement (`#owner/repo@ref/path.gcl?mass_3d=Maneuver,Phase,Scenario:Nominal`). (_#2436_)
+- A comparison of two refs shows the head's source with the changed lines tinted green, instead of a unified diff. Lines are compared with whitespace differences ignored, and changed table cells are marked more strongly than their lines. On the sheet, a node whose value changed but whose definition did not has a paler green frame than an edited node. In the explorer, a file whose text is the same but whose values changed has an outline circle (○); a file whose text changed keeps the filled dot (●). (_#2433_)
+- A param whose default is exactly a reference to one imported declaration, which nothing else reads, is stacked on that imported value instead of drawn as a second box beside it. The value behind can be selected by its edge and is part of a trace. `Spread out from behind …` and `Stack behind …` in the context menu move it out and back. An imported constant placed on its own is now in the const zone. (_#2437_)
+- With another file pinned beside a sheet, selecting a box traces into the pinned sheet. The boxes reached light on every open sheet, and so do the wires between sheets on the path. (_#2439_)
+
+### Security
+
+- Updated `serde_json` to 1.0.157 for [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) (parsing a `Value` from untrusted input can overflow the stack) and [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) (deserializing a `RawValue` from a `Map` skips JSON validation). (_#2435_)
+
+### Documentation
+
+- `CONTRIBUTING.md` and `internals/dependency-advisories.md` describe how to handle a RustSec advisory or a yanked crate that fails `cargo audit`: fix it in its own pull request from `main`, and when to take a release younger than the 7-day minimum publish age. (_#2434_)
+
+### Dependency, Toolchain, and Workflow Maintenance
+
+- Updated `jiff` to 1.x and `jiff-tzdb` to 1.0.0. The bundled time zone database is still IANA tzdb 2026f, and the version that D007 reports now always comes from the `jiff-tzdb` that `jiff` uses for lookup. Renovate updates the two together. The same change refreshed `Cargo.lock`. (_#2448_)
+- Updated Rust dependencies: `serde` to 1.0.230 (1.0.229 was yanked), `rquickjs` to 0.15.0, `anyhow` to 1.0.105, `clap` to 4.6.10, `logos` to 0.16.2, `sha2` to 0.11.3, `toml` to 1.2.3, `wasmi` to 2.0.5, `wat` to 1.264.0, and `pin-project-lite` to 0.2.19 in `fuzz/Cargo.lock`. (_#2431_, _#2432_, _#2441_, _#2444_, _#2447_)
+- Updated the Rust toolchain to 1.100.1. (_#2431_)
+- Updated JavaScript tooling: `@axe-core/playwright` to 4.14.1, `@codemirror/commands` to 6.11.2, `@codemirror/view` to 6.44.2, `@playwright/test` to v1.65.2, `@types/node` to 26.6.11, pnpm to v12.27.0, vite-plus to 1.9.0 (vite core 8.4.0), wrangler to 4.171.0, and Node.js to 26.14.0 in CI. The web viewer no longer depends on `@codemirror/merge`. (_#2431_, _#2433_, _#2444_)
+- Updated `zensical` to v0.1.5. (_#2431_, _#2444_)
+- Updated CI tools: `cargo-deny` to 0.22.3, `just` to 1.59.0, and `wasm-pack` to 0.15.1. (_#2444_)
+- Updated GitHub Actions and pre-commit hooks: `astral-sh/setup-uv` to v10.4.2, `crate-ci/typos` to v1.53.0, `j178/prek-action` to v3.1.2, `taiki-e/install-action` to v2.90.16, `zizmorcore/zizmor-action` to v0.9.2, `rumdl-pre-commit` to v0.3.11, and `zizmor-pre-commit` to v1.33.1. (_#2431_, _#2444_)
+- CI skips the authenticated Codecov upload for pull requests from forks, where GitHub withholds the token. The coverage check still runs. (_#2442_)
+
+### Internal
+
+- `CLAUDE.md` imports `AGENTS.md` instead of keeping a second copy of the agent instructions, and `AGENTS.md` takes the current text. (_#2443_)
+- Bumped the workspace version to v0.0.1-alpha.48 and added these notes to `CHANGELOG.md`. (_#2450_)
+
+**Full Changelog**: <https://github.com/graphcal-lang/graphcal/compare/v0.0.1-alpha.47...v0.0.1-alpha.48>
+
 ## v0.0.1-alpha.47
 
 In this release, `graphcal format` keeps a `//` comment written directly under a declaration next to that declaration. The bundled time zone database moves to IANA tzdb 2026f.
