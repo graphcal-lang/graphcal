@@ -480,11 +480,23 @@ jobs:
   report-engine-tools:
     # Release builds run on these runners; the other platforms are covered by
     # jobs that build the CLI.
+    # GitHub-hosted macOS arm64 runners are often unavailable for minutes, so
+    # that platform runs on Namespace. Namespace has no Intel macOS runners.
+    name: report-engine-tools (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+        include:
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            github-runner: ubuntu-24.04-arm
+          - platform: macos-arm64
+            runner: namespace-profile-6x14-macos-tahoe
+            github-runner: macos-latest
+          - platform: macos-x64
+            runner: macos-15-intel
+            github-runner: macos-15-intel
+    runs-on: ${{ github.repository == 'graphcal-lang/graphcal' && matrix.runner || matrix.github-runner }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
