@@ -64,7 +64,7 @@ impl TimeZoneRegistry {
 
     /// The bundled IANA tzdb release, such as `"2026c"`.
     #[must_use]
-    pub fn version(&self) -> Option<&'static str> {
+    pub fn version(&self) -> &'static str {
         jiff_tzdb::VERSION
     }
 
@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn bundled_registry_has_inspectable_version() {
         let registry = TimeZoneRegistry::bundled();
-        assert!(registry.version().is_some());
+        assert_ne!(registry.version(), "");
     }
 
     #[test]
