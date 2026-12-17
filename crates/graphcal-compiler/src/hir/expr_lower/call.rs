@@ -288,7 +288,7 @@ impl ExprLowerer<'_> {
             .parse_iana_id(timezone)
             .map_err(|_| ExprLowerError::InvalidTimezone {
                 timezone: timezone.to_string(),
-                tzdb_version: self.ctx.time_zones.version().unwrap_or("unknown"),
+                tzdb_version: self.ctx.time_zones.version(),
                 span,
             })
     }
