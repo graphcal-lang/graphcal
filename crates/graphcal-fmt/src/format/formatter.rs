@@ -1,11 +1,11 @@
 //! The formatter's comment cursor over one source file.
 
-use graphcal_compiler::source_line::line_endings;
+use graphcal_compiler::source_line::{line_endings, split_lines};
 use graphcal_compiler::syntax::comments::SourceMetadata;
 use graphcal_compiler::syntax::span::Span;
 use pretty::RcDoc;
 
-use super::doc::text_with_hardlines;
+use super::doc::lines_with_hardlines;
 
 /// Comments drained in one run, with the start offset and kind of the first
 /// one and the end offset of the last one.
@@ -262,9 +262,26 @@ impl<'src> Formatter<'src> {
         if verbatim_requested || self.has_comment_before(end) {
             self.next_comment = comment_snapshot;
             self.skip_comments_before(end);
-            text_with_hardlines(self.slice(span))
+            self.verbatim_doc(span)
         } else {
             formatted
         }
+    }
+
+    fn verbatim_doc(&self, span: Span) -> RcDoc<'static> {
+        let line_prefix = self.source[..span.offset()]
+            .rsplit(['\n', '\r'])
+            .next()
+            .unwrap_or_default();
+        let source_indent = line_prefix.len() - line_prefix.trim_start_matches([' ', '\t']).len();
+        let mut lines = split_lines(self.slice(span));
+        // The span starts at the first token. Only continuation lines carry
+        // source indentation, and the enclosing doc supplies the new indent.
+        let first = lines.next().unwrap_or_default();
+        let continuation = lines.map(|line| {
+            let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+            &line[indent.min(source_indent)..]
+        });
+        lines_with_hardlines(std::iter::once(first).chain(continuation))
     }
 }

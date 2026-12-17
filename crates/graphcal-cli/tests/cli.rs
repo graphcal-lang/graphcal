@@ -5043,6 +5043,25 @@ fn format_in_place_then_check() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+#[test]
+fn format_in_place_then_check_with_verbatim_fallback_inside_a_dag() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("repro.gcl");
+    let source = "pub dag d {\n    pub type Limit {\n        /// A value.\n        Value(x: Dimensionless),\n        Tbd,\n    }\n}\n";
+    std::fs::write(&path, source).unwrap();
+
+    let output = graphcal_bin().arg("format").arg(&path).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+
+    let output = graphcal_bin()
+        .args(["format", "--check"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
 #[cfg(unix)]
 #[test]
 fn format_replacement_failure_preserves_source_and_continues_the_batch() {

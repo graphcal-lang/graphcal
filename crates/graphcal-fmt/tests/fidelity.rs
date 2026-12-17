@@ -234,3 +234,23 @@ fn verbatim_fallback_in_crlf_file_uses_one_line_ending() {
     );
     assert_eq!(formatted, source.replace("\r\n", "\n"));
 }
+
+#[test]
+fn verbatim_fallback_inside_a_dag_keeps_relative_indentation() {
+    for body in [
+        "    pub type Limit {\n        /// A value.\n        Value(x: Dimensionless),\n        /// Not decided.\n        Tbd,\n    }\n",
+        "    pub index I = {\n        /// first\n        A,\n        B,\n    };\n",
+        "    node a: Dimensionless = if true {\n        // keep\n        1.0\n    } else {\n        2.0\n    };\n",
+    ] {
+        let source = format!("pub dag d {{\n{body}}}\n");
+        assert_eq!(format_stable(&source), source);
+        assert_eq!(format_stable(&source.replace('\n', "\r\n")), source);
+    }
+}
+
+#[test]
+fn verbatim_fallback_inside_a_dag_moves_with_the_declaration() {
+    let source = "pub dag d {\n  pub type Limit {\n      // keep\n      Tbd,\n}\n}\n";
+    let expected = "pub dag d {\n    pub type Limit {\n        // keep\n        Tbd,\n    }\n}\n";
+    assert_eq!(format_stable(source), expected);
+}
