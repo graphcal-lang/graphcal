@@ -42,6 +42,12 @@
       allowedVersions: "<0.5",
     },
     {
+      description: "Update the jiff-tzdb pin together with jiff so the reported tzdb version matches the data jiff uses for lookup",
+      matchManagers: ["cargo"],
+      matchPackageNames: ["jiff", "jiff-tzdb"],
+      groupName: "jiff",
+    },
+    {
       matchManagers: ["rust-toolchain"],
       matchDepTypes: ["toolchain"],
       addLabels: ["rust", "ci"],
