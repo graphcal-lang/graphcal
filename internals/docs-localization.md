@@ -26,8 +26,10 @@ redirects, static pages redirect the domain root and `/docs/` to `/docs/en/`.
 Old English deep links are not redirected. The assembly copies the English 404
 to the site root; `robots.txt` lists both edition sitemaps.
 
-`docs/en/assets/` owns shared images, styles, and canonical tutorial projects.
+`docs/en/assets/` owns shared branding, styles, and canonical tutorial projects.
 Japanese pages link to `/docs/en/assets/...` rather than duplicating them.
+Images embedded in page content belong to each edition's own `assets/`, because
+Zensical validates them within that edition. Update both copies together.
 `web/playground/examples/catalog.json` uses the same sources, and both editions
 link to the shared `/playground/`.
 
