@@ -1,3 +1,7 @@
 allowBuilds:
   esbuild: false
   workerd: false
+overrides:
+  # miniflare pins ws 8.23.1, which is vulnerable (GHSA-25qv-j4h4-x525, GHSA-w7p6-25gg-jppr).
+  # Remove once miniflare depends on ws >= 8.23.4.
+  ws@8.23.1: 8.23.4
