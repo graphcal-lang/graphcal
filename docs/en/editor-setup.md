@@ -26,6 +26,7 @@ The Graphcal LSP server (`graphcal lsp`) provides:
 | **Formatting**       | Format the current document (same as `graphcal format`)                                                           |
 
 !!! tip "Inlay hints: live calculation view"
+
 The inlay hints feature is what makes Graphcal feel like a live spreadsheet. As you edit your `.gcl` file, the LSP evaluates the computation graph and shows the resulting values next to eligible `param`, `node`, and `const` declarations, with a type fallback when no value is available. Change an input and watch all dependent values update.
 
 Rename is limited to symbols whose affected uses are all known within the

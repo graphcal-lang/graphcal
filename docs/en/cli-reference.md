@@ -988,6 +988,7 @@ printed and exits with code `1`.
 ## `graphcal graph`
 
 !!! warning "Experimental"
+
 `graphcal graph` is experimental. The DOT output (node naming, labels,
 styling) and the CLI surface (flags, formats) may change in any release
 while the [DAG visualizer](https://github.com/graphcal-lang/graphcal/issues/512)
